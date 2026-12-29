@@ -12,6 +12,9 @@ export const ICONS = {
   pin: icon('<path d="M12 21s-6.500-6-6.500-11a6.500 6.500 0 0 1 13 0c0 5-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.300"/>'),
   search: icon('<circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21"/>'),
   back: icon('<path d="M15 5l-7 7 7 7"/>'),
+  wall: icon('<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 21h8M8 3l4 3 4-3"/>'),
+  pause: icon('<path d="M9 6v12M15 6v12"/>'),
+  play: icon('<path d="M8 5.500v13l10-6.500z"/>'),
 };
 
 const dark = () => document.documentElement.dataset.theme === 'dark';
@@ -40,10 +43,19 @@ const luminance = (hex) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 
-// A team color that still shows against the page: black vanishes on dark, white on light.
+// The team's color as a neon tube: the same hue, turned up. Black, grey and white
+// teams get white light. In daylight it's the plain color, unless that is near white.
 function barColor(s) {
-  const bad = (c) => !c || (dark() ? luminance(c) < 0.03 : luminance(c) > 0.8);
-  return !bad(s.color) ? s.color : !bad(s.altColor) ? s.altColor : 'var(--muted)';
+  const colors = [s.color, s.altColor].filter(Boolean);
+  if (!dark()) return colors.find((c) => luminance(c) < 0.7) || 'var(--muted)';
+  for (const c of colors) {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
+    const top = Math.max(r, g, b), low = Math.min(r, g, b), span = top - low;
+    if (span < 0.16) continue;
+    const hue = 60 * (top === r ? ((g - b) / span + 6) % 6 : top === g ? (b - r) / span + 2 : (r - g) / span + 4);
+    return `hsl(${Math.round(hue)} 100% ${hue > 205 && hue < 290 ? 68 : 58}%)`;
+  }
+  return '#e9ecff';
 }
 
 // Logos that failed to load. app.js adds to this and draws again.
@@ -135,11 +147,39 @@ export function sections(games, groupsOf, ctx, prefix) {
 
 // ---------- page furniture ----------
 
-export function strip(games) {
-  return games.map((g) => {
-    const cell = (s) => `<span class="${outcome(g, s).trim()}">${logo(s, 16, true)}<i>${esc(s.abbr || s.short)}</i><b>${esc(s.score)}</b></span>`;
-    return `<a class="cell ${g.state}" href="${gameUrl(g)}" data-key="s-${g.league}-${esc(g.id)}"><small>${esc(g.state === 'pre' ? startText(g) : g.label)}</small>${g.sides.map(cell).join('')}</a>`;
-  }).join('');
+// The score line along the bottom. It goes round, so the list is there twice; the
+// copy is out of reach of the keyboard and screen readers.
+export function strip(groups, ctx) {
+  if (!groups.length) return '';
+  const cell = (g) => {
+    const side = (s) => `<span class="${outcome(g, s).trim()}">${logo(s, 20, true)}<i>${esc(s.abbr || s.short)}</i> <b>${esc(s.score)}</b></span>`;
+    return `<a class="cell ${g.state}" href="${gameUrl(g)}" data-key="s-${g.league}-${esc(g.id)}">${g.sides.map(side).join('')}<small>${esc(g.state === 'pre' ? startText(g) : g.label)}</small>${tagHtml(g, ctx.local)}</a>`;
+  };
+  const list = groups.map(({ name, games }) => `<b class="lg" data-key="lg-${esc(name)}">${esc(name)}</b>${games.map(cell).join('')}`).join('');
+  const n = groups.reduce((sum, x) => sum + x.games.length, 0);
+  const copies = Math.ceil(12 / n); // enough to fill a wide screen
+  return `<button class="key" data-ticker aria-pressed="${ctx.still}" aria-label="Pause the moving scores">${ctx.still ? ICONS.play : ICONS.pause}<span>Scores</span></button>
+    <div class="belt" style="--n:${n * copies}"><div class="run">${list}</div>${`<div class="run copy" aria-hidden="true" inert>${list}</div>`.repeat(copies * 2 - 1)}</div>`;
+}
+
+// ---------- the big screen and the TV wall ----------
+
+// One game, large enough to read from across the room.
+export function tile(g, ctx) {
+  const [a, b] = g.sides;
+  const team = (s) => `<span class="tt${outcome(g, s)}">${logo(s, 56)}<span class="nm">${s.rank ? `<i class="rk">${s.rank}</i>` : ''}${esc(s.short)}</span>${
+    s.score !== '' ? `<b class="tsc">${esc(s.score)}</b>` : `<span class="rec">${esc(s.record)}</span>`}</span>`;
+  return `<a class="tile ${g.state}" href="${gameUrl(g)}" data-key="w-${g.league}-${esc(g.id)}" style="--a:${barColor(a)};--b:${barColor(b)}">
+    ${team(a)}${team(b)}<span class="tb">${statusHtml(g)}<i>${esc(g.leagueName)}</i>${tagHtml(g, ctx.local)}</span></a>`;
+}
+
+export const bigScreen = (g, ctx) => `<section class="big"><header><h2>On the big screen</h2><a class="btn" href="#/wall">${ICONS.wall} TV wall</a></header>${tile(g, ctx)}</section>`;
+
+export function wallPage(games, ctx, waiting) {
+  const cols = games.length < 2 ? 1 : games.length < 5 ? 2 : 3;
+  return `<header class="wh"><h1 class="ph">TV wall</h1><p class="quiet">${games.some((g) => g.state === 'in') ? 'Live games' : 'Next up'}. The screen stays on while this is open.</p>${
+    document.fullscreenEnabled ? `<button class="btn" data-full>${document.fullscreenElement ? 'Leave full screen' : 'Full screen'}</button>` : ''}</header>${
+    games.length ? `<div class="wall" style="--cols:${cols}">${games.map((g) => tile(g, ctx)).join('')}</div>` : waiting ? loading() : '<p class="empty">No more games today. <a href="#/">See the scores</a>.</p>'}`;
 }
 
 export const tabs = (current) => TABS.map((t) => `<a href="#/${t.id === 'home' ? '' : t.id}"${t.id === current ? ' aria-current="page"' : ''}>${esc(t.name)}</a>`).join('');
@@ -241,7 +281,7 @@ export function gamePage(g, details, ctx) {
   const mid = g.state === 'pre' || g.state === 'off'
     ? `<div class="mid ${g.state}"><p class="hst">${esc(g.state === 'pre' ? startText(g) : g.label)}</p><small>${esc(dayName(g.day))}</small></div>`
     : `<div class="mid ${g.state}${g.paused ? ' paused' : ''}${g.sport === 'cricket' ? ' long' : ''}">${score(a)}${score(b)}<p class="hst">${esc(g.label)}</p>${g.result ? `<small>${esc(g.result)}</small>` : ''}</div>`;
-  return `${top}<header class="hero"><h1 class="vh">${esc(a.name)} and ${esc(b.name)}</h1>${side(a)}${mid}${side(b)}</header>
+  return `${top}<header class="hero" data-key="h-${esc(g.id)}" style="--a:${barColor(a)};--b:${barColor(b)}"><h1 class="vh">${esc(a.name)} and ${esc(b.name)}</h1>${side(a)}${mid}${side(b)}</header>
     <div class="cols"><div>${watchSection(g, ctx.local)}</div><div>${factsHtml(facts)}${linesHtml(g)}${detailsHtml(g, details)}</div></div>`;
 }
 
@@ -330,13 +370,15 @@ export function teamsPage(teams, ctx, unknown) {
     }).join('')}</ul></section>`;
   }).join('');
   const others = Object.entries(ctx.favs).filter(([k]) => !teams.some((t) => k.startsWith(t.league + ':')));
-  const theme = localStorage.getItem('theme') || 'auto';
+  const pick = (attr, now, list) => `<div class="seg">${list.map(([id, name]) => `<button ${attr}="${id}" aria-pressed="${id === now}">${name}</button>`).join('')}</div>`;
+  const { theme, fx } = document.documentElement.dataset;
   return `<h1 class="ph">My teams</h1>
     <p class="lead"><b>Local</b> teams are the ones whose area you live in. Their games stream in different places near home, so this decides what “Works for you” shows. <b>Favorite</b> teams go to the top of Home. Both stay on this device.</p>
     <input class="find" type="search" id="teamFind" placeholder="Find a team" aria-label="Find a team" value="${esc(ctx.teamQuery)}">
     ${others.length && !q ? `<section class="grp"><h3>Other favorites</h3><ul class="picks">${others.map(([k, t]) => `<li data-key="${esc(k)}">${logo(t, 26)}<span>${esc(t.name)}</span><button data-fav="${esc(k)}" aria-pressed="true">${ICONS.star}<i>Favorite</i></button></li>`).join('')}</ul></section>` : ''}
     ${groups || '<p class="quiet">No team by that name here. For college teams and soccer clubs, use <a href="#/search">Search</a> and tap the star.</p>'}
-    <section class="grp"><h3>Appearance</h3><div class="seg">${['auto', 'light', 'dark'].map((t) => `<button data-theme-set="${t}" aria-pressed="${t === theme}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div></section>
+    <section class="grp"><h3>Lights</h3>${pick('data-theme-set', theme, [['dark', 'Neon night'], ['light', 'Daylight']])}</section>
+    <section class="grp"><h3>Effects</h3>${pick('data-fx-set', fx, [['full', 'Full'], ['calm', 'Calm']])}<p class="quiet">Calm stops the moving scores, sparks and leaning cards. It’s also easier on an older phone.</p></section>
     ${matchMedia('(display-mode: standalone)').matches || navigator.standalone ? '' : '<section class="grp"><h3>Put it on your home screen</h3><p class="quiet">On an iPhone, open this page in Safari, tap Share, then Add to Home Screen. On Android or a computer, open the browser’s menu and choose Install or Add to Home screen.</p></section>'}
     ${unknown.length ? `<section class="grp"><h3>Channels to add</h3><p class="quiet">The feed used these names and the app doesn’t know them yet: ${esc(unknown.join(', '))}.</p></section>` : ''}`;
 }

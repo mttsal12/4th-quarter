@@ -6,6 +6,7 @@ import { SOCCER_ORDER } from './channels.js';
 import { unknownNames } from './watch.js';
 import { TEAMS } from './teams.js';
 import * as ui from './ui.js';
+import { startFx, scored, wipe } from './fx.js';
 
 const $ = (id) => document.getElementById(id);
 const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
@@ -16,17 +17,18 @@ const ctx = {
   favs: read('favs', {}),
   expanded: new Set(),
   teamQuery: '',
+  still: read('still', false), // the score line is paused
   search: { q: '', state: 'idle', teams: [], leagues: [], days: [] },
   top: topGames,
 };
 let route = parseRoute();
 
-// ---------- routes: #/  #/nba  #/nba/20270102  #/game/nba/ID/DAY  #/teams  #/search ----------
+// ---------- routes: #/  #/nba  #/nba/20270102  #/game/nba/ID/DAY  #/teams  #/search  #/wall ----------
 
 function parseRoute() {
   const [a, b, c, d] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   if (a === 'game' && b && c) return { page: 'game', league: b, id: c, day: d || today() };
-  if (a === 'teams' || a === 'search') return { page: a };
+  if (a === 'teams' || a === 'search' || a === 'wall') return { page: a };
   const tab = TABS.find((t) => t.id === a) || TABS[0];
   return { page: 'tab', tab, day: /^\d{8}$/.test(b) ? b : today() };
 }
@@ -83,6 +85,7 @@ function isDue(s, fast = FAST) {
 function onScreen() {
   if (route.page === 'game') return [[route.league, route.day]];
   if (route.page === 'search') return ctx.search.days;
+  if (route.page === 'wall') return TABS[0].leagues.map((l) => [l, today()]);
   if (route.page !== 'tab') return [];
   const list = route.tab.leagues.map((l) => [l, route.day]);
   for (const l of route.tab.leagues) {
@@ -232,6 +235,11 @@ function topGames(games, n) {
   return games.filter((g) => keep.has(g));
 }
 
+// The order for the big screens: live, favorites, national TV, then the sports in tab order.
+const LEAGUE_ORDER = Object.keys(LEAGUES);
+const billing = (g) => (g.state === 'in' ? 0 : 1000) + (isFav(g) ? 0 : 200) + (g.listings.some((l) => l.market === 'national' && l.type === 'TV') ? 0 : 100) + LEAGUE_ORDER.indexOf(g.league);
+const byBilling = (a, b) => billing(a) - billing(b) || byStart(a, b);
+
 const byStart = (a, b) => a.start.localeCompare(b.start) || bestRank(a) - bestRank(b);
 
 function groupsOf(games, home) {
@@ -260,21 +268,31 @@ function queueRender() {
 function render() {
   const onGame = route.page === 'game';
   document.body.dataset.page = route.page;
-  patch($('tools'), `<a href="#/search"${route.page === 'search' ? ' aria-current="page"' : ''}>${ui.ICONS.search}<span>Search</span></a><a href="#/teams"${route.page === 'teams' ? ' aria-current="page"' : ''}>${ui.ICONS.star}<span>My teams</span></a>`);
+  patch($('tools'), `<a class="wl" href="#/wall"${route.page === 'wall' ? ' aria-current="page"' : ''}>${ui.ICONS.wall}<span>TV wall</span></a><a href="#/search"${route.page === 'search' ? ' aria-current="page"' : ''}>${ui.ICONS.search}<span>Search</span></a><a href="#/teams"${route.page === 'teams' ? ' aria-current="page"' : ''}>${ui.ICONS.star}<span>My teams</span></a>`);
   patch($('tabs'), ui.tabs(route.page === 'tab' ? route.tab.id : ''));
 
   const inMemory = [...store].filter(([k, s]) => k.endsWith('|' + today()) && s.games && Date.now() - s.at < SLOW * 2).flatMap(([, s]) => s.games);
-  const order = { in: 0, pre: 1, post: 2, off: 3 };
-  const stripGames = topGames(inMemory.filter((g) => g.kind === 'match' && !['tennis', 'cricket', 'esports'].includes(g.sport) && g.state !== 'off'), 40)
-    .sort((a, b) => isFav(b) - isFav(a) || order[a.state] - order[b.state] || byStart(a, b));
-  patch($('strip'), ui.strip(stripGames));
+  const order = { in: 0, pre: 1, post: 2 };
+  const matches = inMemory.filter((g) => g.kind === 'match' && !['tennis', 'cricket', 'esports'].includes(g.sport) && g.state !== 'off');
+  const lines = new Map([['My teams', []], ...Object.keys(LEAGUES).map((l) => [l, []])]);
+  for (const g of topGames(matches, 40).sort((a, b) => order[a.state] - order[b.state] || byStart(a, b))) lines.get(isFav(g) ? 'My teams' : g.league).push(g);
+  patch($('strip'), ui.strip([...lines].filter(([, games]) => games.length).map(([l, games]) => ({ name: LEAGUE_NAMES[l] || LEAGUES[l]?.name || l, games })), ctx));
+  $('strip').toggleAttribute('data-still', ctx.still);
 
   let html;
   if (onGame) html = drawGame();
   else if (route.page === 'teams') html = ui.teamsPage(TEAMS, ctx, [...unknownNames]);
   else if (route.page === 'search') html = drawSearch();
+  else if (route.page === 'wall') html = drawWall(matches);
   else html = drawTab();
   patch($('main'), html);
+}
+
+// Live games for the bar's TVs, best first. With none on, the next ones up.
+function drawWall(matches) {
+  const live = matches.filter((g) => g.state === 'in');
+  const games = live.length ? live.sort(byBilling).slice(0, 9) : matches.filter((g) => g.state === 'pre').sort(byStart).slice(0, 6);
+  return ui.wallPage(games, ctx, onScreen().some(([l, d]) => !slot(l, d).triedAt));
 }
 
 // Joint tournaments are in both the ATP and WTA lists.
@@ -286,6 +304,12 @@ function drawTab() {
   const slots = tab.leagues.map((l) => slot(l, day));
   const games = unique(slots.flatMap((s) => s.games || []));
   let html = ui.dayPicker(tab.id, day) + feedNotice(slots.filter((s, i) => !home || tab.leagues[i] !== 'boxing'));
+
+  if (home && day === today()) {
+    const teams = games.filter((g) => g.kind === 'match' && !['tennis', 'cricket', 'esports'].includes(g.sport));
+    const [star] = teams.filter(open).sort(byBilling);
+    if (star) html += ui.bigScreen(star, ctx);
+  }
 
   const mine = home ? games.filter(isFav) : [];
   if (mine.length) html += ui.sections(mine, (list) => [{ name: '', games: list.sort(byStart) }], ctx, 'fav').replace(/^/, '<div class="mine"><h2 class="mt">My teams</h2>') + '</div>';
@@ -353,7 +377,13 @@ function morph(from, to) {
     if (match && match !== have) { from.insertBefore(match, have || null); have = match; }
     if (!have) return from.append(w);
     if (have.nodeType !== w.nodeType || have.nodeName !== w.nodeName || (have.dataset?.key || '') !== (w.dataset?.key || '')) return from.insertBefore(w, have);
-    if (have.nodeType !== 1) { if (have.nodeValue !== w.nodeValue) have.nodeValue = w.nodeValue; return; }
+    if (have.nodeType !== 1) {
+      if (have.nodeValue === w.nodeValue) return;
+      const was = have.nodeValue;
+      have.nodeValue = w.nodeValue;
+      if (from.matches?.('.sc, .hsc, .tsc')) scored(from, was, w.nodeValue);
+      return;
+    }
     for (const { name } of [...have.attributes]) if (!w.hasAttribute(name)) have.removeAttribute(name);
     for (const { name, value } of [...w.attributes]) if (have.getAttribute(name) !== value) have.setAttribute(name, value);
     morph(have, w);
@@ -385,10 +415,11 @@ document.addEventListener('click', (e) => {
   else if ('local' in d) { if (d.local) ctx.local.teams[d.local] = teamInfo(d.local); ctx.local.set = true; write('local', ctx.local); }
   else if ('expand' in d) ctx.expanded.add(d.expand);
   else if ('back' in d) { if (history.length > 1) history.back(); else location.hash = '#/'; return; }
-  else if ('themeSet' in d) {
-    if (d.themeSet === 'auto') localStorage.removeItem('theme'); else localStorage.setItem('theme', d.themeSet);
-    applyTheme();
-  } else return;
+  else if ('themeSet' in d) keep('theme', d.themeSet);
+  else if ('fxSet' in d) keep('fx', d.fxSet);
+  else if ('ticker' in d) { ctx.still = !ctx.still; write('still', ctx.still); }
+  else if ('full' in d) { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); return; }
+  else return;
   render();
 });
 
@@ -406,12 +437,24 @@ document.addEventListener('input', (e) => {
   render();
 });
 
-const systemDark = matchMedia('(prefers-color-scheme: dark)');
-function applyTheme() {
-  const t = localStorage.getItem('theme');
-  document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : systemDark.matches ? 'dark' : 'light';
+// Lights and effects. index.html reads them back before the first paint.
+function keep(name, value) {
+  document.documentElement.dataset[name] = value;
+  try { localStorage.setItem(name, value); } catch { /* it lasts until the page closes */ }
 }
-systemDark.addEventListener('change', () => { applyTheme(); render(); });
+document.addEventListener('fullscreenchange', render);
+
+// The TV wall keeps the screen from going to sleep.
+let awake = null;
+async function stayAwake() {
+  const want = route.page === 'wall' && !document.hidden;
+  try {
+    if (want && !awake) {
+      awake = await navigator.wakeLock.request('screen');
+      awake.onrelease = () => { awake = null; };
+    } else if (!want) await awake?.release();
+  } catch { /* not every browser can */ }
+}
 
 // ---------- start ----------
 
@@ -428,13 +471,16 @@ addEventListener('hashchange', () => {
   scrolls.set(lastHash, scrollY);
   lastHash = location.hash;
   route = parseRoute();
-  render();
-  scrollTo(0, scrolls.get(lastHash) && route.page === 'tab' ? scrolls.get(lastHash) : 0);
-  showCurrent();
-  if (route.page === 'search') $('find')?.focus();
+  wipe(() => {
+    render();
+    scrollTo(0, scrolls.get(lastHash) && route.page === 'tab' ? scrolls.get(lastHash) : 0);
+    showCurrent();
+    if (route.page === 'search') $('find')?.focus();
+  });
   tick();
+  stayAwake();
 });
-document.addEventListener('visibilitychange', tick);
+document.addEventListener('visibilitychange', () => { tick(); stayAwake(); });
 addEventListener('online', () => { for (const s of store.values()) if (s.error) s.triedAt = 0; tick(); });
 setInterval(tick, 5000);
 
@@ -452,6 +498,8 @@ fetch('manifest.webmanifest').then((r) => r.json()).then(({ name, short_name: sh
   document.head.append(m);
 }).catch(() => {});
 
+startFx();
 render();
 showCurrent();
 tick();
+stayAwake();
