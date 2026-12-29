@@ -4,7 +4,7 @@
 import { SERVICES, CHANNELS, TEAM_LOCAL, TEAM_PAGES, EXCLUSIVE, USUAL, USUAL_SOCCER, USUAL_BY_NAME, NOT_US } from './channels.js';
 
 // Channel names the feed used that channels.js does not know yet.
-export const unknownNames = new Set(JSON.parse(localStorage.getItem('unknownChannels') || '[]'));
+export const unknownNames = new Set(JSON.parse(localStorage.getItem('unknownChannels') || '[]').filter((n) => !CHANNELS[n.replace(/ \(\w+\)$/, '')]));
 
 function logUnknown(name, league) {
   const entry = `${name} (${league})`;
