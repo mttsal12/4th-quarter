@@ -3,6 +3,7 @@
 
 import { TABS, LEAGUES, addDays, today } from './feed.js';
 import { whereToWatch, shortTag } from './watch.js';
+import { lookOf, tabLook, LAYOUT, sportIcon, scene } from './looks.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -16,6 +17,11 @@ export const ICONS = {
   pause: icon('<path d="M9 6v12M15 6v12"/>'),
   play: icon('<path d="M8 5.500v13l10-6.500z"/>'),
 };
+
+// The hologram. css/emblem.css builds and turns it.
+const face = (side) => `<b class="face ${side}" style="--z:.2;--c:#ff2d95"><i></i></b><b class="face ${side}" style="--z:.62;--c:#22e6ff"><i></i></b><b class="face ${side}" style="--z:1.05"><i class="foil"><b></b></i></b>`;
+export const emblem = (cls = '') => `<span class="holo ${cls}" aria-hidden="true"><i class="beam"></i><i class="pad"></i><span class="turn"><span class="spin">${
+  [0, 1, 2, 3, 4, 5].map((i) => `<b class="rim" style="--i:${i}"></b>`).join('')}<b class="edge"></b>${face('f')}${face('b')}</span></span><i class="scan"></i><i class="sweep"></i></span>`;
 
 const dark = () => document.documentElement.dataset.theme === 'dark';
 
@@ -61,13 +67,18 @@ function barColor(s) {
 
 // Logos that failed to load. app.js adds to this and draws again.
 export const badLogos = new Set();
-const logoSrc = (s, onDark) => [onDark && s.logoDark, s.logo].find((u) => u && !badLogos.has(u));
+// The feed's logos are 500 pixels wide. Its picture service sends them smaller.
+function sized(url, size) {
+  const px = [96, 128, 200].find((n) => n >= size * 2) || 300;
+  return url?.startsWith('https://a.espncdn.com/i/teamlogos/') ? `https://a.espncdn.com/combiner/i?img=${url.slice(21)}&w=${px}&h=${px}` : url;
+}
+const logoSrc = (s, size, onDark) => [onDark && s.logoDark, s.logo].map((u) => u && sized(u, size)).find((u) => u && !badLogos.has(u));
 
 function logo(s, size, onDark = dark()) {
-  const src = logoSrc(s, onDark);
+  const src = logoSrc(s, size, onDark);
   return src
     ? `<img class="logo" src="${esc(src)}" width="${size}" height="${size}" alt="" loading="lazy" decoding="async">`
-    : `<span class="logo none" style="width:${size}px;height:${size}px">${esc((s.abbr || s.short || '?').slice(0, 1))}</span>`;
+    : `<span class="logo none" style="--px:${size}px">${esc((s.abbr || s.short || '?').slice(0, 1))}</span>`;
 }
 
 const outcome = (g, s) => (g.state !== 'post' ? '' : s.winner ? ' win' : g.sides.some((x) => x.winner) ? ' lose' : '');
@@ -85,46 +96,98 @@ function statusHtml(g) {
   return `<span class="st">${esc(g.label)}</span>`;
 }
 
-// ---------- score rows ----------
+// ---------- games ----------
+// Every sport lays its games out its own way. looks.js says which layout is whose.
+
+const info = (g, ctx, note = g.state === 'pre' ? g.note : '') => `<span class="inf">${statusHtml(g)}${note ? `<span class="note">${esc(note)}</span>` : ''}${tagHtml(g, ctx.local)}</span>`;
+const nameHtml = (s) => `<span class="nm">${s.rank ? `<i class="rk">${s.rank}</i>` : ''}${esc(s.short)}</span>`;
+const recHtml = (s) => (s.record ? `<span class="rec">${esc(s.record)}</span>` : '');
+const scoreHtml = (g, s) => (s.score !== '' ? `<b class="sc${g.sport === 'basketball' ? ' wide' : ''}">${esc(s.score)}${s.shootout != null ? `<sup>${esc(s.shootout)}</sup>` : ''}</b>` : '');
+
+// The team's own color as cloth, with ink that shows on it.
+function cloth(s) {
+  const c = s.color || '#3a4152';
+  const onDark = luminance(c) < 0.4;
+  return { onDark, style: `--tc:${c};--ti:${onDark ? '#fff' : '#0d1020'}` };
+}
+
+const GAMES = {
+  // Football, hockey: two big logos facing off, the scores between them.
+  duel: (g, ctx) => {
+    const team = (s) => `<span class="d${outcome(g, s)}">${logo(s, 76)}${scoreHtml(g, s)}${nameHtml(s)}${recHtml(s)}</span>`;
+    return team(g.sides[0]) + info(g, ctx) + team(g.sides[1]);
+  },
+  // College football: a pennant for each team, in its colors.
+  flag: (g, ctx) => {
+    const team = (s) => {
+      const c = cloth(s);
+      return `<span class="p${outcome(g, s)}"><span class="pn" style="${c.style}">${logo(s, 48, c.onDark)}${nameHtml(s)}${recHtml(s)}</span>${scoreHtml(g, s)}</span>`;
+    };
+    return team(g.sides[0]) + team(g.sides[1]) + info(g, ctx);
+  },
+  // The NBA and WNBA: the two halves of the scoreboard over center court.
+  cube: (g, ctx) => {
+    const team = (s) => `<span class="c${outcome(g, s)}" style="--c:${barColor(s)}">${logo(s, 60)}${scoreHtml(g, s)}${nameHtml(s)}${recHtml(s)}</span>`;
+    return team(g.sides[0]) + team(g.sides[1]) + info(g, ctx);
+  },
+  // Baseball: the board in center field, with runs, hits and errors.
+  line: (g, ctx) => {
+    const played = Math.max(...g.sides.map((s) => s.lines.length));
+    const from = Math.max(0, played - 9); // extra innings push the first ones off
+    const cells = (f) => Array.from({ length: 9 }, (_, i) => `<i>${esc(f(i + from))}</i>`).join('');
+    const on = g.state === 'in' || g.state === 'post';
+    const team = (s) => `<span class="ln${outcome(g, s)}">${logo(s, 44)}${nameHtml(on ? { ...s, short: s.abbr || s.short } : s)}${on ? `${cells((i) => s.lines[i] ?? '')}${scoreHtml(g, s)}<i>${esc(s.hits ?? '')}</i><i>${esc(s.errors ?? '')}</i>` : recHtml(s)}</span>`;
+    return `${on ? `<span class="ln hd" aria-hidden="true"><i></i><i></i>${cells((i) => i + 1)}<i>R</i><i>H</i><i>E</i></span>` : ''}${team(g.sides[0])}${team(g.sides[1])}${info(g, ctx)}`;
+  },
+  // Soccer and rugby: one line, like a fixture list.
+  fixture: (g, ctx) => {
+    const [a, b] = g.sides;
+    const score = (s) => scoreHtml(g, s).replace('class="sc', `class="sc${outcome(g, s)}`);
+    const has = a.score !== '' || b.score !== '';
+    return `<span class="x${outcome(g, a)}">${nameHtml(a)}${logo(a, 46)}</span><span class="box">${has ? score(a) + score(b) : '<i>v</i>'}</span><span class="x${outcome(g, b)}">${logo(b, 46)}${nameHtml(b)}</span>${info(g, ctx)}`;
+  },
+  // Everyone else: a stacked scorebug. Tennis shows the sets.
+  bug: (g, ctx) => {
+    const team = (s) => `<span class="t${outcome(g, s)}">${logo(s, g.sport === 'tennis' ? 34 : 42)}${nameHtml(s)}<span class="rec">${esc(s.record)}</span>${
+      g.sport === 'tennis' ? s.lines.map((n, i) => `<b class="set${+n > +g.sides.find((x) => x !== s).lines[i] ? ' up' : ''}">${esc(n)}</b>`).join('') : scoreHtml(g, s)}</span>`;
+    return `<span class="teams">${team(g.sides[0])}${team(g.sides[1])}</span>${info(g, ctx)}`;
+  },
+  // Fights: a poster, with the main event across it.
+  poster: (g, ctx) => {
+    const [main, ...under] = g.bouts;
+    const who = (s) => `<b class="fg${s ? outcome(main, s) : ''}">${s?.logo ? `<img src="${esc(s.logo)}" width="30" height="30" alt="" loading="lazy">` : ''}${esc(s?.short || 'TBD')}</b>`;
+    return `<b class="ev">${esc(g.name)}</b>${main ? `<span class="vs">${who(main.sides[0])}<i>vs.</i>${who(main.sides[1])}</span>` : ''}${
+      under.length ? `<span class="under">${under.slice(0, 3).map((b) => `<span class="bt">${esc(b.sides[0]?.short)} vs. ${esc(b.sides[1]?.short)}</span>`).join('')}</span>` : ''}${info(g, ctx, g.note)}`;
+  },
+  // Golf and racing: a tower of positions, the first five.
+  tower: (g, ctx) => `<b class="ev">${esc(g.name)}</b>${g.boardName && g.boardName !== g.note ? `<small class="bn">${esc(g.boardName)} result</small>` : ''}${
+    g.board.length ? `<span class="twr">${g.board.slice(0, 5).map((p) => `<span class="ld"><i>${esc(p.pos)}</i>${p.logo ? `<img src="${esc(p.logo)}" width="24" height="24" alt="" loading="lazy">` : ''}<span class="nm">${esc(p.short)}</span><b>${esc(p.score)}</b></span>`).join('')}</span>` : ''}${info(g, ctx, g.note)}`,
+  // Cricket scores are long ("186/4 (18.2/20 ov)"), so they get their own line.
+  overs: (g, ctx) => `<span class="teams">${g.sides.map((s) => `<span class="ck${outcome(g, s)}">${logo(s, 42)}<b class="nm">${esc(s.short)}</b><span>${esc(s.score)}</span></span>`).join('')}</span>${info(g, ctx, g.leagueName)}`,
+};
+const layoutOf = (g) => ({ card: 'poster', board: 'tower' }[g.kind] || (g.sport === 'cricket' ? 'overs' : LAYOUT[lookOf(g.league)] || 'bug'));
 
 export function row(g, ctx) {
-  if (g.kind === 'card') return cardRow(g, ctx);
-  if (g.kind === 'board') return boardRow(g, ctx);
-  if (g.sport === 'cricket') return cricketRow(g, ctx);
-  const wide = g.sport === 'basketball' ? ' wide' : '';
-  const team = (s) => `<span class="t${outcome(g, s)}">${logo(s, 26)}<span class="nm">${s.rank ? `<i class="rk">${s.rank}</i>` : ''}${esc(s.short)}</span><span class="rec">${esc(s.record)}</span>${
-    g.sport === 'tennis' ? s.lines.map((n, i) => `<b class="set${+n > +g.sides.find((x) => x !== s).lines[i] ? ' up' : ''}">${esc(n)}</b>`).join('')
-      : s.score !== '' ? `<b class="sc${wide}">${esc(s.score)}${s.shootout != null ? `<sup>${esc(s.shootout)}</sup>` : ''}</b>` : ''}</span>`;
+  const lay = layoutOf(g);
   const [a, b] = g.sides;
-  return `<a class="g ${g.state}" href="${gameUrl(g)}" data-key="${g.league}-${esc(g.id)}" style="--a:${barColor(a)};--b:${barColor(b)}">
-    <span class="teams">${team(a)}${team(b)}</span>
-    <span class="side">${statusHtml(g)}${g.note && g.state === 'pre' ? `<span class="note">${esc(g.note)}</span>` : ''}${tagHtml(g, ctx.local)}</span></a>`;
+  return `<a class="g ${g.state} l-${lay}" href="${gameUrl(g)}" data-key="${g.league}-${esc(g.id)}" data-look="${lookOf(g.league)}"${g.kind === 'match' ? ` style="--a:${barColor(a)};--b:${barColor(b)}"` : ''}>${GAMES[lay](g, ctx)}</a>`;
 }
 
-function cardRow(g, ctx) {
-  const main = g.bouts.slice(0, 3).map((b) => `<span class="bt">${esc(b.sides[0]?.short)} vs. ${esc(b.sides[1]?.short)}</span>`).join('');
-  return `<a class="g card ${g.state}" href="${gameUrl(g)}" data-key="${g.league}-${esc(g.id)}">
-    <span class="teams"><b class="ev">${esc(g.name)}</b>${main}</span>
-    <span class="side">${statusHtml(g)}${g.note ? `<span class="note">${esc(g.note)}</span>` : ''}${tagHtml(g, ctx.local)}</span></a>`;
+// A sport's games, on its own floor. --w: how many sixths of a wide page it takes.
+function group(title, games, ctx, extra = '') {
+  const look = lookOf(games[0].league), lay = layoutOf(games[0]);
+  const wide = Math.min(6, Math.max(2, games.length * (lay === 'cube' ? 1 : 2)));
+  return `<section class="grp floor" data-look="${look}" style="--w:${wide === 5 ? 6 : wide}">${title ? `<header class="ban${title.length > 12 ? ' long' : ''}">${sportIcon(look, 38)}<h3>${esc(title)}</h3>${scene(look)}</header>` : ''}<div class="rows r-${lay}">${games.map((g) => row(g, ctx)).join('')}</div>${extra}</section>`;
 }
 
-// Golf and racing: the event and its first three.
-function boardRow(g, ctx) {
-  const lead = g.board.slice(0, 3).map((p) => `<span class="ld"><i>${esc(p.pos)}</i>${esc(p.short)}<b>${esc(p.score)}</b></span>`).join('');
-  return `<a class="g card ${g.state}" href="${gameUrl(g)}" data-key="${g.league}-${esc(g.id)}">
-    <span class="teams"><b class="ev">${esc(g.name)}</b>${g.boardName && g.boardName !== g.note ? `<small class="bn">${esc(g.boardName)} result</small>` : ''}${lead}</span>
-    <span class="side">${statusHtml(g)}${g.note ? `<span class="note">${esc(g.note)}</span>` : ''}${tagHtml(g, ctx.local)}</span></a>`;
+// The top of a sport's own page: its playing surface, and what's on.
+export function arena(tab, games) {
+  const look = tabLook(tab);
+  const count = (n, what) => (n ? `${n} ${what}` : '');
+  const of = (state) => games.filter((g) => g.state === state && !g.paused).length;
+  const words = [count(of('in'), 'live now'), count(of('pre'), 'coming up'), count(of('post'), 'final')].filter(Boolean);
+  return `<header class="arena ban floor${tab.name.length > 12 ? ' long' : ''}" data-look="${look}">${sportIcon(look, 60)}<div><h1>${esc(tab.name)}</h1>${words.length ? `<p>${words.join(', ')}</p>` : ''}</div>${scene(look)}</header>`;
 }
-
-// Cricket scores are long ("186/4 (18.2/20 ov)"), so they get their own line.
-function cricketRow(g, ctx) {
-  const team = (s) => `<span class="ck${outcome(g, s)}"><b class="nm">${esc(s.short)}</b><span>${esc(s.score)}</span></span>`;
-  return `<a class="g card ${g.state}" href="${gameUrl(g)}" data-key="${g.league}-${esc(g.id)}">
-    <span class="teams">${g.sides.map(team).join('')}</span>
-    <span class="side">${statusHtml(g)}<span class="note">${esc(g.leagueName)}</span>${tagHtml(g, ctx.local)}</span></a>`;
-}
-
-const group = (title, games, ctx, extra = '') => `<section class="grp">${title ? `<h3>${esc(title)}</h3>` : ''}<div class="rows">${games.map((g) => row(g, ctx)).join('')}</div>${extra}</section>`;
 
 // Live, then upcoming, then final. `groups` splits a list of games under headings.
 export function sections(games, groupsOf, ctx, prefix) {
@@ -153,10 +216,13 @@ export function sections(games, groupsOf, ctx, prefix) {
 export function strip(groups, ctx) {
   if (!groups.length) return '';
   const cell = (g) => {
-    const side = (s) => `<span class="${outcome(g, s).trim()}">${logo(s, 20, true)}<i>${esc(s.abbr || s.short)}</i> <b>${esc(s.score)}</b></span>`;
-    return `<a class="cell ${g.state}" href="${gameUrl(g)}" data-key="s-${g.league}-${esc(g.id)}">${g.sides.map(side).join('')}<small>${esc(g.state === 'pre' ? startText(g) : g.label)}</small>${tagHtml(g, ctx.local)}</a>`;
+    const side = (s) => `<span class="${outcome(g, s).trim()}">${logo(s, 28, true)}<i>${esc(s.abbr || s.short)}</i> <b>${esc(s.score)}</b></span>`;
+    return `<a class="cell ${g.state}" href="${gameUrl(g)}" data-key="s-${g.league}-${esc(g.id)}" data-look="${lookOf(g.league)}">${g.sides.map(side).join('')}<small>${esc(g.state === 'pre' ? startText(g) : g.label)}</small>${tagHtml(g, ctx.local)}</a>`;
   };
-  const list = groups.map(({ name, games }) => `<b class="lg" data-key="lg-${esc(name)}">${esc(name)}</b>${games.map(cell).join('')}`).join('');
+  const list = groups.map(({ name, games }) => {
+    const look = name === 'My teams' ? 'home' : lookOf(games[0].league);
+    return `<b class="lg" data-key="lg-${esc(name)}" data-look="${look}">${sportIcon(look, 24)}${esc(name)}</b>${games.map(cell).join('')}`;
+  }).join('');
   const n = groups.reduce((sum, x) => sum + x.games.length, 0);
   const copies = Math.ceil(12 / n); // enough to fill a wide screen
   return `<button class="key" data-ticker aria-pressed="${ctx.still}" aria-label="Pause the moving scores">${ctx.still ? ICONS.play : ICONS.pause}<span>Scores</span></button>
@@ -168,10 +234,10 @@ export function strip(groups, ctx) {
 // One game, large enough to read from across the room.
 export function tile(g, ctx) {
   const [a, b] = g.sides;
-  const team = (s) => `<span class="tt${outcome(g, s)}">${logo(s, 56)}<span class="nm">${s.rank ? `<i class="rk">${s.rank}</i>` : ''}${esc(s.short)}</span>${
+  const team = (s) => `<span class="tt${outcome(g, s)}">${logo(s, 88)}<span class="nm">${s.rank ? `<i class="rk">${s.rank}</i>` : ''}${esc(s.short)}</span>${
     s.score !== '' ? `<b class="tsc">${esc(s.score)}</b>` : `<span class="rec">${esc(s.record)}</span>`}</span>`;
-  return `<a class="tile ${g.state}" href="${gameUrl(g)}" data-key="w-${g.league}-${esc(g.id)}" style="--a:${barColor(a)};--b:${barColor(b)}">
-    ${team(a)}${team(b)}<span class="tb">${statusHtml(g)}<i>${esc(g.leagueName)}</i>${tagHtml(g, ctx.local)}</span></a>`;
+  return `<a class="tile ${g.state}" href="${gameUrl(g)}" data-key="w-${g.league}-${esc(g.id)}" data-look="${lookOf(g.league)}" style="--a:${barColor(a)};--b:${barColor(b)}">
+    ${team(a)}${team(b)}<span class="tb">${statusHtml(g)}<i>${sportIcon(lookOf(g.league), 24)}${esc(g.leagueName)}</i>${tagHtml(g, ctx.local)}</span></a>`;
 }
 
 export const bigScreen = (g, ctx) => `<section class="big"><header><h2>On the big screen</h2><a class="btn" href="#/wall">${ICONS.wall} TV wall</a></header>${tile(g, ctx)}</section>`;
@@ -183,7 +249,7 @@ export function wallPage(games, ctx, waiting) {
     games.length ? `<div class="wall" style="--cols:${cols}">${games.map((g) => tile(g, ctx)).join('')}</div>` : waiting ? loading() : '<p class="empty">No more games today. <a href="#/">See the scores</a>.</p>'}`;
 }
 
-export const tabs = (current) => TABS.map((t) => `<a href="#/${t.id === 'home' ? '' : t.id}"${t.id === current ? ' aria-current="page"' : ''}>${esc(t.name)}</a>`).join('');
+export const tabs = (current) => TABS.map((t) => `<a href="#/${t.id === 'home' ? '' : t.id}" data-look="${tabLook(t)}"${t.id === current ? ' aria-current="page"' : ''}>${sportIcon(tabLook(t), 24)}${esc(t.name)}</a>`).join('');
 
 export function dayPicker(tab, day) {
   const now = today();
@@ -198,7 +264,7 @@ export function dayPicker(tab, day) {
   }).join('')}</nav>`;
 }
 
-export const loading = () => `<div class="rows skeleton" aria-label="Loading games">${'<div class="g"></div>'.repeat(6)}</div>`;
+export const loading = () => `<div class="wait" role="status">${emblem('xl')}<p>Loading games</p></div>`;
 
 // ---------- where to watch ----------
 
@@ -257,7 +323,8 @@ export function watchSection(g, local) {
 export function gamePage(g, details, ctx) {
   const when = g.end ? startText(g) : (g.timeKnown ? new Date(g.start) : dayDate(g.day)).toLocaleString([], { weekday: 'long', month: 'long', day: 'numeric', ...(g.timeKnown ? { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' } : {}) }) + (g.timeKnown ? '' : ', time TBD');
   const facts = [when, g.venue, details?.attendance ? details.attendance.toLocaleString() + ' in attendance' : ''].filter(Boolean);
-  const top = `<div class="crumb"><button class="back" data-back>${ICONS.back} Back</button><span>${esc(g.leagueName)}${g.note ? ', ' + esc(g.note) : ''}</span></div>`;
+  const look = lookOf(g.league);
+  const top = `<div class="crumb ban floor" data-look="${look}"><button class="back" data-back>${ICONS.back} Back</button>${sportIcon(look, 32)}<span>${esc(g.leagueName)}${g.note ? ', ' + esc(g.note) : ''}</span>${scene(look)}</div>`;
 
   if (g.kind === 'board') {
     return `${top}<header class="hero card"><h1>${esc(g.name)}</h1><p class="hst ${g.state}${g.paused ? ' paused' : ''}">${esc(g.state === 'pre' ? (g.end ? startText(g) : `${dayName(g.day)}, ${startText(g)}`) : g.label)}</p></header>
@@ -270,12 +337,11 @@ export function gamePage(g, details, ctx) {
   }
 
   const side = (s) => {
-    const c = s.color || '#33443f';
-    const onDark = luminance(c) < 0.4;
+    const { onDark, style } = cloth(s);
     const fav = !!ctx.favs[s.key];
-    return `<div class="hs${outcome(g, s)}" style="--tc:${c};--ti:${onDark ? '#fff' : '#0c1f1a'}">
+    return `<div class="hs${outcome(g, s)}" style="${style}">
       <button class="fav" data-fav="${esc(s.key)}" aria-pressed="${fav}" aria-label="${fav ? 'Remove' : 'Add'} ${esc(s.name)} ${fav ? 'from' : 'to'} my teams">${ICONS.star}</button>
-      ${logoSrc(s, onDark) ? `<img src="${esc(logoSrc(s, onDark))}" width="72" height="72" alt="">` : ''}
+      ${logoSrc(s, 150, onDark) ? `<img src="${esc(logoSrc(s, 150, onDark))}" width="150" height="150" alt="">` : ''}
       <b class="hn">${s.rank ? `<i class="rk">${s.rank}</i>` : ''}${esc(s.short)}</b><small>${esc(s.record)}</small></div>`;
   };
   const [a, b] = g.sides;
@@ -341,12 +407,12 @@ export function searchPage(search, { teamHits, leagueHits, games, tabHits }, ctx
   const rows = (list) => `<div class="rows">${list.map((g) => row(g, ctx)).join('')}</div>`;
   // Rows elsewhere sit under a day; here the day has to be said.
   const on = (day) => (day === today() ? 'Today' : dayName(day));
-  const team = (t) => `<section class="grp hit" data-key="t${esc(t.key)}"><h3>${logo(t, 26)}<span>${esc(t.name)}</span><small>${esc(t.sub)}${t.game ? ', ' + esc(on(t.game.day).toLowerCase() === 'today' ? 'today' : on(t.game.day)) : ''}</small>
+  const team = (t) => `<section class="grp hit" data-key="t${esc(t.key)}"><h3>${logo(t, 44)}<span>${esc(t.name)}</span><small>${esc(t.sub)}${t.game ? ', ' + esc(on(t.game.day).toLowerCase() === 'today' ? 'today' : on(t.game.day)) : ''}</small>
     <button data-fav="${esc(t.key)}" aria-pressed="${!!ctx.favs[t.key]}" aria-label="Favorite ${esc(t.name)}">${ICONS.star}</button></h3>${
     t.game ? rows([t.game]) : `<p class="quiet">${t.looking ? 'Looking for the next game…' : 'No upcoming game listed yet.'}</p>`}</section>`;
-  const league = (l) => `<section class="grp hit" data-key="l${esc(l.league + l.id)}"><h3>${logo(l, 26)}<span>${esc(l.name)}</span><small>${l.day ? esc(on(l.day)) : ''}</small></h3>${
+  const league = (l) => `<section class="grp hit" data-key="l${esc(l.league + l.id)}"><h3>${logo(l, 44)}<span>${esc(l.name)}</span><small>${l.day ? esc(on(l.day)) : ''}</small></h3>${
     l.games?.length ? rows(l.games) : `<p class="quiet">${(l.day === undefined && !search.settled) || (l.day && !l.games) ? 'Looking for the next games…' : 'No upcoming games listed yet.'}</p>`}</section>`;
-  const loose = games.map((g) => `<section class="grp hit" data-key="g${esc(g.id)}"><h3><span>${esc(g.leagueName)}</span><small>${esc(on(g.day))}</small></h3>${rows([g])}</section>`).join('');
+  const loose = games.map((g) => `<section class="grp hit" data-key="g${esc(g.id)}"><h3>${sportIcon(lookOf(g.league), 40)}<span>${esc(g.leagueName)}</span><small>${esc(on(g.day))}</small></h3>${rows([g])}</section>`).join('');
   const any = teamHits.length || leagueHits.length || games.length || tabHits.length;
   return `<h1 class="ph">Search</h1>
     <input class="find" type="search" id="find" data-key="find" placeholder="Team, league or fighter" aria-label="Team, league or fighter" autocomplete="off" enterkeyhint="search" value="${esc(search.q)}">
@@ -366,7 +432,7 @@ export function teamsPage(teams, ctx, unknown) {
     return `<section class="grp"><h3>${esc(name)}</h3><ul class="picks">${hits.map((t) => {
       const key = `${league}:${t.id}`;
       const lc = !!ctx.local.teams[key], fv = !!ctx.favs[key];
-      return `<li data-key="${key}">${logo(t, 26)}<span>${esc(t.name)}</span>
+      return `<li data-key="${key}">${logo(t, 40)}<span>${esc(t.name)}</span>
         <button data-toglocal="${key}" aria-pressed="${lc}">${ICONS.pin}<i>Local</i></button>
         <button data-fav="${key}" aria-pressed="${fv}">${ICONS.star}<i>Favorite</i></button></li>`;
     }).join('')}</ul></section>`;
@@ -377,7 +443,7 @@ export function teamsPage(teams, ctx, unknown) {
   return `<h1 class="ph">My teams</h1>
     <p class="lead"><b>Local</b> teams are the ones whose area you live in. Their games stream in different places near home, so this decides what “Works for you” shows. <b>Favorite</b> teams go to the top of Home. Both stay on this device.</p>
     <input class="find" type="search" id="teamFind" data-key="teamFind" placeholder="Find a team" aria-label="Find a team" value="${esc(ctx.teamQuery)}">
-    ${others.length && !q ? `<section class="grp"><h3>Other favorites</h3><ul class="picks">${others.map(([k, t]) => `<li data-key="${esc(k)}">${logo(t, 26)}<span>${esc(t.name)}</span><button data-fav="${esc(k)}" aria-pressed="true">${ICONS.star}<i>Favorite</i></button></li>`).join('')}</ul></section>` : ''}
+    ${others.length && !q ? `<section class="grp"><h3>Other favorites</h3><ul class="picks">${others.map(([k, t]) => `<li data-key="${esc(k)}">${logo(t, 40)}<span>${esc(t.name)}</span><button data-fav="${esc(k)}" aria-pressed="true">${ICONS.star}<i>Favorite</i></button></li>`).join('')}</ul></section>` : ''}
     ${groups || '<p class="quiet">No team by that name here. For college teams and soccer clubs, use <a href="#/search">Search</a> and tap the star.</p>'}
     <section class="grp"><h3>Lights</h3>${pick('data-theme-set', theme, [['dark', 'Neon night'], ['light', 'Daylight']])}</section>
     <section class="grp"><h3>Effects</h3>${pick('data-fx-set', fx, [['full', 'Full'], ['calm', 'Calm']])}<p class="quiet">Calm stops the moving scores, sparks and leaning cards. It’s also easier on an older phone.</p></section>

@@ -1,8 +1,8 @@
 // Lets the app open with no signal. Always asks the network first, so a new
 // version shows straight away. Scores are never stored here: app.js keeps the
 // last ones and says how old they are.
-const CACHE = 'wio-2';
-const SHELL = ['./', 'manifest.webmanifest', 'css/app.css', 'js/app.js', 'js/fx.js', 'js/ui.js', 'js/feed.js', 'js/watch.js', 'js/channels.js', 'js/teams.js', 'icons/icon.svg', 'icons/icon-192.png'];
+const CACHE = 'wio-3';
+const SHELL = ['./', 'manifest.webmanifest', 'css/app.css', 'css/looks.css', 'css/emblem.css', 'js/app.js', 'js/looks.js', 'js/fx.js', 'js/ui.js', 'js/feed.js', 'js/watch.js', 'js/channels.js', 'js/teams.js', 'icons/4q.svg', 'icons/4q-192.png'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
 
 self.addEventListener('install', (e) => {

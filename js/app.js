@@ -7,6 +7,7 @@ import { unknownNames } from './watch.js';
 import { TEAMS } from './teams.js';
 import * as ui from './ui.js';
 import { startFx, scored, wipe } from './fx.js';
+import { SPRITE, lookOf, tabLook } from './looks.js';
 
 const $ = (id) => document.getElementById(id);
 const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
@@ -255,7 +256,7 @@ function groupsOf(games, home) {
     map.get(name).push(g);
   }
   const oneLeague = !home && route.tab.leagues.length === 1 && !['soccer', 'esports'].includes(games[0]?.sport);
-  const groups = [...map].map(([name, list]) => ({ name: oneLeague ? '' : name, games: list.sort(byStart), cap: home ? 6 : route.tab?.id === 'more' ? 8 : games[0]?.sport === 'tennis' ? 12 : 0 }));
+  const groups = [...map].map(([name, list]) => ({ name: oneLeague ? '' : name, games: list.sort(byStart), cap: home ? (innerWidth < 700 ? 4 : 6) : route.tab?.id === 'more' ? 8 : games[0]?.sport === 'tennis' ? 12 : 0 }));
   if (!home && games[0]?.sport === 'soccer') groups.sort((a, b) => soccerRank(a.name) - soccerRank(b.name));
   return groups;
 }
@@ -273,6 +274,7 @@ function queueRender() {
 function render() {
   const onGame = route.page === 'game';
   document.body.dataset.page = route.page;
+  document.body.dataset.look = onGame ? lookOf(route.league) : route.page === 'tab' ? tabLook(route.tab) : 'home';
   patch($('tools'), `<a class="wl" href="#/wall"${route.page === 'wall' ? ' aria-current="page"' : ''}>${ui.ICONS.wall}<span>TV wall</span></a><a href="#/search"${route.page === 'search' ? ' aria-current="page"' : ''}>${ui.ICONS.search}<span>Search</span></a><a href="#/teams"${route.page === 'teams' ? ' aria-current="page"' : ''}>${ui.ICONS.star}<span>My teams</span></a>`);
   patch($('tabs'), ui.tabs(route.page === 'tab' ? route.tab.id : ''));
 
@@ -308,7 +310,7 @@ function drawTab() {
   const home = tab.id === 'home';
   const slots = tab.leagues.map((l) => slot(l, day));
   const games = unique(slots.flatMap((s) => s.games || []));
-  let html = ui.dayPicker(tab.id, day) + feedNotice(slots.filter((s, i) => !home || tab.leagues[i] !== 'boxing'));
+  let html = (home ? '' : ui.arena(tab, games)) + ui.dayPicker(tab.id, day) + feedNotice(slots.filter((s, i) => !home || tab.leagues[i] !== 'boxing'));
 
   if (home && day === today()) {
     const teams = games.filter((g) => g.kind === 'match' && !['tennis', 'cricket', 'esports'].includes(g.sport));
@@ -317,7 +319,7 @@ function drawTab() {
   }
 
   const mine = home ? games.filter(isFav) : [];
-  if (mine.length) html += ui.sections(mine, (list) => [{ name: '', games: list.sort(byStart) }], ctx, 'fav').replace(/^/, '<div class="mine"><h2 class="mt">My teams</h2>') + '</div>';
+  if (mine.length) html += ui.sections(mine, (list) => groupsOf(list, home), ctx, 'fav').replace(/^/, '<div class="mine"><h2 class="mt">My teams</h2>') + '</div>';
   const rest = home ? games.filter((g) => !isFav(g)) : games;
   html += ui.sections(rest, (list) => groupsOf(list, home), ctx, tab.id + day);
 
@@ -514,6 +516,9 @@ fetch('manifest.webmanifest').then((r) => r.json()).then(({ name, short_name: sh
   document.head.append(m);
 }).catch(() => {});
 
+document.body.insertAdjacentHTML('afterbegin', SPRITE);
+$('emblem').innerHTML = ui.emblem();
+$('sign').innerHTML = ui.emblem('xl');
 startFx();
 render();
 showCurrent();

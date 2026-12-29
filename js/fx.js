@@ -1,15 +1,18 @@
-// The neon effects: a light and a ring that follow the pointer, cards that lean
-// towards it, buttons that pull, sparks, and the wipe between pages.
+// The effects: a light and a ring that follow the pointer and take the color of the
+// sport under it, cards that lean towards it, buttons that pull, bits of each sport
+// flying off a tap or a score, the emblem's extra spin, and the wipe between pages.
 //
 // app.js redraws by comparing HTML, and that strips any style or class the HTML
 // didn't have. So nothing here writes styles on the page's own elements: effects
 // use their own layers, one canvas, and the Web Animations API.
 
+import { BITS } from './looks.js';
+
 const root = document.documentElement;
 export const full = () => root.dataset.fx === 'full';
 const mouse = matchMedia('(hover: hover) and (pointer: fine)');
 
-const NEON = ['#ff2d95', '#22e6ff', '#9b5cff', '#c6ff3d', '#ffb52e'];
+const NEON = { colors: ['#ff2d95', '#22e6ff', '#9b5cff', '#c6ff3d', '#ffb52e', '#ffe11a', '#37f07f'], kind: 'spark', fall: 900 };
 const LEAN = '.g, .tile, .opt, .hero';
 const PULL = '.tools a, .tabs a, .days a, .go, .btn, .btns button, .seg button, .more, .back, .key';
 
@@ -32,6 +35,7 @@ const glow = { x: at.x, y: at.y }; // the light, a step behind it
 const box = { x: at.x, y: at.y, w: 26, h: 26, r: 13 }; // the ring
 let trail = [], sparks = [];
 let held = null; // the card or button under the pointer
+let tone = '#ff2d95'; // the color of the sport under the pointer
 let running = false, last = 0, turned = '';
 
 function size() {
@@ -49,6 +53,15 @@ function wake() {
 }
 
 // ---------- the card or button under the pointer ----------
+
+const lookAt = (el) => el?.closest?.('[data-look]');
+function tint(el) {
+  const now = el ? getComputedStyle(el).getPropertyValue('--t').trim() : '';
+  if (!now || now === tone) return;
+  tone = now;
+  ring.style.setProperty('--c', tone);
+  torch.style.setProperty('--c', tone);
+}
 
 function hold(el) {
   if (held?.el === el) return;
@@ -125,14 +138,15 @@ function frame(now) {
   trail = trail.filter((p) => now - p.t < 240);
   for (let i = 1; i < trail.length; i++) {
     const life = 1 - (now - trail[i].t) / 240;
-    line(trail[i - 1], trail[i], `hsl(${328 - 140 * (1 - life)} 100% 62%)`, life * 5, life);
+    line(trail[i - 1], trail[i], tone, life * 5, life);
   }
   sparks = sparks.filter((s) => (s.life -= dt) > 0);
   for (const s of sparks) {
-    s.vy += 900 * dt;
+    s.vy += s.fall * dt;
     s.x += s.vx * dt;
     s.y += s.vy * dt;
-    line({ x: s.x - s.vx * 0.022, y: s.y - s.vy * 0.022 }, s, s.color, 2.2, Math.min(1, s.life * 2.5));
+    s.spin += s.turn * dt;
+    bit(s);
   }
 
   const settled = !trail.length && !sparks.length && near(glow.x, at.x) && near(glow.y, at.y) && near(box.x, to.x) && near(box.y, to.y) && near(box.w, to.w);
@@ -154,12 +168,44 @@ function line(a, b, color, width, alpha) {
   draw.globalAlpha = 1;
 }
 
-function burst(x, y, n, colors = NEON) {
+// One flying bit: a hot spark, a blade of grass, a chip of ice, a crumb or confetti.
+function bit(s) {
+  const alpha = Math.min(1, s.life * 2.5);
+  if (s.kind === 'spark') return line({ x: s.x - s.vx * 0.022, y: s.y - s.vy * 0.022 }, s, s.color, 2.2, alpha);
+  draw.save();
+  draw.globalCompositeOperation = 'source-over';
+  draw.globalAlpha = alpha;
+  draw.fillStyle = s.color;
+  draw.translate(s.x, s.y);
+  draw.rotate(s.spin);
+  draw.beginPath();
+  const n = s.size;
+  if (s.kind === 'dot') draw.arc(0, 0, n * 0.6, 0, 7);
+  else if (s.kind === 'square') draw.rect(-n / 2, -n / 2, n, n * 0.7);
+  else if (s.kind === 'blade') { draw.moveTo(-n, 0); draw.quadraticCurveTo(0, -n * 0.7, n, 0); draw.quadraticCurveTo(0, -n * 0.2, -n, 0); }
+  else { draw.moveTo(0, -n); draw.lineTo(n * 0.45, 0); draw.lineTo(0, n * 0.8); draw.lineTo(-n * 0.35, n * 0.1); }
+  draw.fill();
+  draw.restore();
+}
+
+function burst(x, y, n, look) {
+  const { colors, kind, fall } = BITS[look] || NEON;
   for (let i = 0; i < n && sparks.length < 260; i++) {
     const turn = Math.random() * Math.PI * 2, speed = 90 + Math.random() * 330;
-    sparks.push({ x, y, vx: Math.cos(turn) * speed, vy: Math.sin(turn) * speed - 130, life: 0.35 + Math.random() * 0.45, color: colors[i % colors.length] });
+    sparks.push({
+      x, y, vx: Math.cos(turn) * speed, vy: Math.sin(turn) * speed - 130, life: 0.35 + Math.random() * 0.5,
+      color: colors[i % colors.length], kind, fall, size: 4 + Math.random() * 6, spin: turn, turn: Math.random() * 16 - 8,
+    });
   }
   wake();
+}
+
+// The emblem whips round twice more when it is touched or tapped.
+const coin = () => document.querySelector('.brand .turn');
+let whirl = null;
+function whip() {
+  if (!full() || whirl?.playState === 'running') return;
+  whirl = coin()?.animate({ transform: ['rotateY(0deg)', 'rotateY(720deg)'] }, { duration: 1500, easing: 'cubic-bezier(.15, .7, .2, 1)' });
 }
 
 // ---------- what app.js calls ----------
@@ -177,7 +223,7 @@ export function scored(el, was, now) {
   plus.style.left = r.x + r.width / 2 + 'px';
   plus.style.top = r.y + 'px';
   plus.animate({ transform: ['translate(-50%, 0) scale(.6)', 'translate(-50%, -34px) scale(1.2)', 'translate(-50%, -52px) scale(1)'], opacity: [0, 1, 0] }, { duration: 1300, easing: 'ease-out' }).onfinish = () => plus.remove();
-  burst(r.x + r.width / 2, r.y + r.height / 2, 36);
+  burst(r.x + r.width / 2, r.y + r.height / 2, 40, lookAt(el)?.dataset.look);
 }
 
 // A slanted wipe from one page to the next, like a cut between highlights.
@@ -206,6 +252,8 @@ export function startFx() {
       if (!at.on) { Object.assign(box, { x: at.x, y: at.y }); at.on = true; }
       trail.push({ x: at.x, y: at.y, t: performance.now() });
       hold(e.target.closest?.(`${PULL}, ${LEAN}`));
+      tint(lookAt(e.target));
+      if (e.target.closest?.('.brand')) whip();
     }
     wake();
   }, { passive: true });
@@ -215,6 +263,7 @@ export function startFx() {
     if (!full()) return;
     const r = e.target.getBoundingClientRect?.();
     const byKey = !e.detail && r; // Enter or Space: there is no pointer position
-    burst(byKey ? r.x + r.width / 2 : e.clientX, byKey ? r.y + r.height / 2 : e.clientY, 16);
+    burst(byKey ? r.x + r.width / 2 : e.clientX, byKey ? r.y + r.height / 2 : e.clientY, 20, lookAt(e.target)?.dataset.look);
+    if (e.target.closest?.('.brand')) whip();
   });
 }

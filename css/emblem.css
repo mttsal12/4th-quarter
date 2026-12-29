@@ -1,0 +1,40 @@
+/* The emblem: a hologram of a coin, thrown up by a projector. "4" on one face, "Q" on
+   the other, each the right way round, and a ring in four quarters with the fourth lit.
+   Only .turn and .spin are 3D. Anything that would press them flat (opacity, filter,
+   clip-path, overflow) stays on the leaves. --s is the size. */
+
+.holo { --s: 54px; --d: calc(var(--s) * .15); position: relative; display: block; flex: none; width: var(--s); height: calc(var(--s) * 1.22); perspective: calc(var(--s) * 4); }
+.holo i, .holo b, .turn, .spin { position: absolute; display: block; }
+.turn, .spin { inset: 0 0 auto; height: var(--s); transform-style: preserve-3d; }
+.spin { transform: rotateX(-8deg) rotateY(-26deg); }
+.spin > * { inset: 0; }
+
+.rim { border-radius: 50%; border: max(2px, calc(var(--s) * .05)) solid; border-color: rgb(34 230 255 / .6) rgb(155 92 255 / .65) rgb(255 45 149 / .65) #ffe11a; transform: translateZ(calc((var(--i) - 2.5) * var(--d) / 5)) rotate(45deg); }
+/* Keeps the coin in sight when it is side on. */
+.holo .edge { inset: 0 calc(50% - var(--d) / 2); border-radius: calc(var(--d) / 2); background: linear-gradient(#ffe11a, #7ff 35%, #a7f 65%, #ff6ad5); opacity: 0; transform: rotateY(90deg); }
+
+/* Three copies of each figure at different depths: the colors slide apart as it turns. */
+.face { border-radius: 50%; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.face.f { transform: translateZ(calc(var(--d) * var(--z))); }
+.face.b { transform: rotateY(180deg) translateZ(calc(var(--d) * var(--z))); }
+.face i { inset: 0; overflow: hidden; -webkit-mask: var(--art) center / 100% no-repeat; mask: var(--art) center / 100% no-repeat; background: var(--c); }
+.f { --art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M55 15 20 63v12h34v13h16V75h10V61H70V15zM54 61H37l17-25z'/%3E%3C/svg%3E"); }
+.b { --art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill-rule='evenodd' d='M50 16a33 33 0 1 0 17 61l9 10 11-10-9-10A33 33 0 0 0 50 16zm0 15a18 18 0 1 1 0 36 18 18 0 0 1 0-36z'/%3E%3C/svg%3E"); }
+.foil b { inset: 0 -100%; background: repeating-linear-gradient(105deg, #5ff 0, #8f9bff 9%, #ff7ddb 18%, #ffe98a 27%, #7dffb0 36%, #5ff 45%, #fff 47%, #5ff 50%); }
+
+.beam { inset: 34% -6% 3%; background: linear-gradient(0deg, rgb(90 230 255 / .62), rgb(155 92 255 / .22) 55%, transparent 92%); clip-path: polygon(0 0, 100% 0, 63% 100%, 37% 100%); }
+.pad { left: 18%; right: 18%; bottom: 0; height: calc(var(--s) * .11); border-radius: 50%; background: radial-gradient(closest-side, #eaffff, #22e6ff 45%, rgb(155 92 255 / .75) 75%, transparent); }
+.scan { inset: 0 0 auto; height: var(--s); border-radius: 50%; background: repeating-linear-gradient(0deg, rgb(6 3 14 / .34) 0 1px, transparent 1px max(3px, calc(var(--s) * .03))); }
+.sweep { inset: 0 -4% auto; height: calc(var(--s) * .13); background: radial-gradient(closest-side, rgb(210 255 255 / .9), rgb(120 240 255 / .4) 45%, transparent); opacity: 0; }
+[data-theme='light'] .rim { border-color: #0092ad #7a35e6 #d6006c #ffb000; }
+[data-theme='light'] .foil b { background: repeating-linear-gradient(105deg, #0092ad 0, #5a3be0 12%, #d6006c 24%, #c77700 36%, #0092ad 50%); }
+[data-theme='light'] .scan { background: repeating-linear-gradient(0deg, rgb(255 255 255 / .3) 0 1px, transparent 1px 3px); }
+
+[data-fx='full'] .spin { animation: spin 7s linear infinite; }
+[data-fx='full'] .edge { animation: edge 3.5s linear infinite; }
+[data-fx='full'] .foil b { animation: foil 5s ease-in-out infinite alternate; }
+[data-fx='full'] .sweep { animation: sweep 3.6s linear infinite; }
+@keyframes spin { from { transform: rotateX(-8deg) rotateY(0); } to { transform: rotateX(-8deg) rotateY(360deg); } }
+@keyframes edge { 0%, 36%, 64%, 100% { opacity: 0; } 47%, 53% { opacity: .9; } }
+@keyframes foil { to { transform: translateX(33.333%); } }
+@keyframes sweep { 0% { transform: translateY(0); opacity: 0; } 12% { opacity: .8; } 55% { transform: translateY(calc(var(--s) * .9)); opacity: .5; } 62%, 100% { transform: translateY(calc(var(--s) * .9)); opacity: 0; } }

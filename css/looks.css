@@ -1,0 +1,200 @@
+/* One look per sport: its colors, its lettering and the surface it is played on.
+   --t is the bright color, --t2 the second one, --fl the floor. No reds: red is live.
+   The drawings and the things that move are in js/looks.js. */
+
+:root { --t: #22e6ff; --t2: #ff2d95; --fl: #1b1238; --face: var(--num); --lines: linear-gradient(transparent, transparent); }
+
+[data-look='home'] { --t: #ffe11a; --t2: #22e6ff; --fl: #3a1a7a; --lamp: #ff2d95; }
+[data-look='more'] { --t: #ffe11a; --t2: #22e6ff; --fl: #3a1f6e; --lines: radial-gradient(circle, rgb(255 255 255 / .14) 2px, transparent 2.5px) 0 0 / 18px 18px; }
+
+/* Turf with a line every five yards and the hash marks between. */
+[data-look='nfl'] {
+  --t: #ffe11a; --t2: #4c93ff; --fl: #0e5426; --size: 1.12;
+  --lines:
+    repeating-linear-gradient(90deg, rgb(255 255 255 / .75) 0 2px, transparent 2px 16px) 0 9px / 100% 6px no-repeat,
+    repeating-linear-gradient(90deg, rgb(255 255 255 / .75) 0 2px, transparent 2px 16px) 0 calc(100% - 3px) / 100% 6px no-repeat,
+    repeating-linear-gradient(90deg, rgb(255 255 255 / .42) 0 3px, transparent 3px 80px),
+    repeating-linear-gradient(90deg, rgb(0 0 0 / .2) 0 80px, transparent 80px 160px);
+}
+/* A painted college end zone, navy and gold. */
+[data-look='cfb'] {
+  --t: #ffb52e; --t2: #7fa4ff; --fl: #16277a; --face: 'Graduate', var(--num); --size: .84; --style: normal;
+  --lines:
+    linear-gradient(#ffb52e, #ffb52e) 0 0 / 100% 5px no-repeat,
+    linear-gradient(#ffb52e, #ffb52e) 0 100% / 100% 5px no-repeat,
+    repeating-linear-gradient(-55deg, rgb(255 255 255 / .13) 0 18px, transparent 18px 42px);
+}
+/* Hardwood: planks with staggered joints. */
+[data-look='nba'], [data-look='cbb'] { --lines: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='56'%3E%3Cpath fill='%23fff' opacity='.09' d='M0 0h120v14H0zM60 28h120v14H60z'/%3E%3Cpath fill='%23000' opacity='.13' d='M90 14h90v14H90zM0 42h70v14H0z'/%3E%3Cpath d='M0 .5h180M0 14.500h180M0 28.500h180M0 42.500h180M120 0v14M90 14v14M60 28v14M70 42v14' stroke='%23000' opacity='.4'/%3E%3C/svg%3E"); }
+[data-look='nba'] { --t: #ff9a3d; --t2: #ffd9a0; --fl: #7d4316; --face: 'Bungee', var(--num); --size: .78; --style: normal; }
+[data-look='cbb'] { --t: #5cc3ff; --t2: #ff9a3d; --fl: #6a5230; --face: 'Graduate', var(--num); --size: .84; --style: normal; }
+/* A painted court, sea-green with cream arcs. */
+[data-look='wnba'] {
+  --t: #5ff2d5; --t2: #ffb066; --fl: #0b5a5c; --face: 'Righteous', var(--num); --size: .9; --style: normal;
+  --lines: radial-gradient(circle at 100% 40%, transparent 118px, #ffdcab 119px 122px, transparent 123px), radial-gradient(circle at 0 100%, rgb(255 220 171 / .16) 90px, transparent 91px), repeating-linear-gradient(90deg, rgb(255 255 255 / .05) 0 40px, transparent 40px 80px);
+}
+/* Ice: skate marks, two blue lines and the center line. */
+[data-look='nhl'] {
+  --t: #a5ecff; --t2: #4c93ff; --fl: #1d6187; --face: 'Russo One', var(--num); --size: .86; --style: normal;
+  --lines:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='170'%3E%3Cg fill='none' stroke='%23fff' opacity='.34'%3E%3Cpath d='M8 60C60 20 130 30 170 70M20 130c50 24 120 20 160-20M190 10c30 30 40 80 20 130M90 5c-20 40-10 80 30 110M140 150l90-60M30 90l70 40M200 160l50-20'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(90deg, transparent calc(30% - 4px), rgb(60 130 255 / .75) 0 calc(30% + 4px), transparent 0 calc(70% - 4px), rgb(60 130 255 / .75) 0 calc(70% + 4px), transparent 0),
+    linear-gradient(160deg, rgb(255 255 255 / .3), transparent 45%, rgb(255 255 255 / .16));
+}
+/* Infield dirt and chalk. */
+[data-look='mlb'] {
+  --t: #ffe3b8; --t2: #6fe08a; --fl: #8a4a2a; --face: 'Yellowtail', var(--num); --size: 1.14; --style: normal;
+  --lines:
+    linear-gradient(100deg, transparent 38%, rgb(255 255 255 / .8) 38.300% 39%, transparent 39.300%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='70'%3E%3Cg fill='%23000' opacity='.28'%3E%3Ccircle cx='8' cy='12' r='1.500'/%3E%3Ccircle cx='34' cy='30' r='1'/%3E%3Ccircle cx='60' cy='8' r='1.300'/%3E%3Ccircle cx='78' cy='44' r='1.600'/%3E%3Ccircle cx='20' cy='56' r='1.200'/%3E%3Ccircle cx='50' cy='62' r='1'/%3E%3C/g%3E%3Cg fill='%23fff' opacity='.2'%3E%3Ccircle cx='22' cy='20' r='1'/%3E%3Ccircle cx='70' cy='26' r='1.200'/%3E%3Ccircle cx='44' cy='46' r='1.300'/%3E%3Ccircle cx='84' cy='64' r='1'/%3E%3C/g%3E%3C/svg%3E");
+}
+/* A mown pitch inside its touchline. */
+[data-look='soccer'] {
+  --t: #37f07f; --t2: #f4fff7; --fl: #0b6b45; --size: 1.04;
+  --lines:
+    radial-gradient(circle at 46% 34px, transparent 44px, rgb(255 255 255 / .6) 45px 47px, transparent 48px),
+    linear-gradient(90deg, transparent calc(46% - 1px), rgb(255 255 255 / .6) 0 calc(46% + 1px), transparent 0),
+    repeating-linear-gradient(90deg, rgb(255 255 255 / .1) 0 54px, transparent 54px 108px);
+}
+/* The cage: chain link over black canvas. */
+[data-look='mma'] {
+  --t: #e6ebf5; --t2: #8b97ad; --fl: #171b24; --face: 'Black Ops One', var(--num); --size: .84; --style: normal;
+  --lines: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Cpath d='M0 13L13 0l13 13-13 13z' fill='none' stroke='%23b9c4da' stroke-width='1.600' opacity='.4'/%3E%3C/svg%3E"), linear-gradient(180deg, rgb(255 255 255 / .16), transparent 60%);
+}
+/* Fight night: a marquee with bulbs along the top and bottom. */
+[data-look='boxing'] {
+  --t: #ff7ddb; --t2: #ffd76b; --fl: #4a1050; --face: 'Alfa Slab One', var(--num); --size: .76; --style: normal;
+  --lines:
+    radial-gradient(circle at 50% 50%, #fff3c4 2.2px, #ffc93c 3px, rgb(255 201 60 / .3) 5px, transparent 6.5px) 0 0 / 20px 13px repeat-x,
+    radial-gradient(circle at 50% 50%, #fff3c4 2.2px, #ffc93c 3px, rgb(255 201 60 / .3) 5px, transparent 6.5px) 0 100% / 20px 13px repeat-x,
+    radial-gradient(70% 160px at 40% 0, rgb(255 125 219 / .4), transparent);
+}
+/* The green, drawn as a contour map. */
+[data-look='golf'] {
+  --t: #b7f23c; --t2: #ffd23c; --fl: #3d6b14; --face: 'Abril Fatface', var(--num); --size: .88; --style: normal;
+  --lines: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='190'%3E%3Cg fill='none' stroke='%23efffc0' stroke-width='1.500' opacity='.4'%3E%3Cpath d='M70 95c0-34 50-46 84-30s60 50 20 70-104 0-104-40z'/%3E%3Cpath d='M92 96c0-20 34-30 58-18s38 30 12 42-70 0-70-24z'/%3E%3Cpath d='M114 97c0-10 18-14 30-8s18 14 6 20-36 0-36-12z'/%3E%3Cpath d='M44 94c0-52 70-68 122-46s84 74 24 100S44 150 44 94zM0 40c40-20 60-30 90-40M300 150c-40 0-60 20-80 40M250 0c0 30 20 40 50 44M0 170c20 0 40 8 50 20'/%3E%3C/g%3E%3C/svg%3E"), linear-gradient(120deg, rgb(255 255 255 / .12), transparent 60%);
+}
+/* A hard court, lines and all. */
+[data-look='tennis'] {
+  --t: #e4ff3a; --t2: #a99bff; --fl: #1c4fbe; --face: 'Josefin Sans', var(--num); --size: .92; --style: normal;
+  --lines:
+    linear-gradient(90deg, transparent 14px, #fff 0 17px, transparent 0 calc(100% - 17px), #fff 0 calc(100% - 14px), transparent 0),
+    linear-gradient(90deg, #3a2c9c 14px, transparent 0 calc(100% - 14px), #3a2c9c 0),
+    linear-gradient(rgb(255 255 255 / .8), rgb(255 255 255 / .8)) 0 var(--net, 60px) / 100% 3px no-repeat;
+}
+/* Asphalt with a kerb along the top. */
+[data-look='racing'] {
+  --t: #d68bff; --t2: #ffffff; --fl: #30333d; --face: 'Racing Sans One', var(--num); --size: 1; --style: normal;
+  --lines:
+    repeating-linear-gradient(110deg, #d16bff 0 22px, #fff 22px 44px) 0 0 / 100% 9px no-repeat,
+    repeating-linear-gradient(110deg, #d16bff 0 22px, #fff 22px 44px) 0 100% / 100% 9px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='70' height='50'%3E%3Cg fill='%23fff' opacity='.16'%3E%3Cpath d='M5 8h2v2H5zM30 20h2v1h-2zM52 6h1v2h-1zM62 34h2v2h-2zM18 38h2v1h-2zM42 44h1v1h-1z'/%3E%3C/g%3E%3Cg fill='%23000' opacity='.4'%3E%3Cpath d='M14 14h2v2h-2zM40 10h2v2h-2zM24 30h2v2h-2zM56 22h2v2h-2zM8 44h2v2H8zM48 34h2v1h-2z'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(90deg, transparent, rgb(0 0 0 / .35) 30% 36%, transparent 44%);
+}
+/* A game screen: pixels and scan lines. */
+[data-look='esports'] {
+  --t: #ff7df5; --t2: #2bffe0; --fl: #1a0f4a; --face: 'Press Start 2P', var(--num); --size: .56; --style: normal;
+  --lines: repeating-linear-gradient(rgb(0 0 0 / .28) 0 2px, transparent 2px 5px), linear-gradient(90deg, rgb(43 255 224 / .22) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(rgb(43 255 224 / .22) 1px, transparent 1px) 0 0 / 24px 24px;
+}
+[data-look='rugby'] { --t: #8ef0b0; --t2: #ffffff; --fl: #17573f; --lines: repeating-linear-gradient(90deg, rgb(255 255 255 / .5) 0 14px, transparent 14px 26px) 0 26px / 100% 3px no-repeat, repeating-linear-gradient(90deg, rgb(0 0 0 / .16) 0 60px, transparent 60px 120px); }
+[data-look='cricket'] { --t: #f5dfa0; --t2: #7fd08a; --fl: #4c6a22; --lines: linear-gradient(90deg, transparent 34%, rgb(230 200 130 / .5) 0 62%, transparent 0), radial-gradient(120% 90px at 50% 0, rgb(255 255 255 / .14), transparent); }
+[data-look='volley'] { --t: #ffb27a; --t2: #5ed6e8; --fl: #a3501c; --lines: linear-gradient(90deg, #0f6273 26px, #fff 0 29px, transparent 0 calc(100% - 29px), #fff 0 calc(100% - 26px), #0f6273 0), linear-gradient(90deg, transparent calc(50% - 1px), rgb(255 255 255 / .8) 0 calc(50% + 2px), transparent 0); }
+[data-look='lax'] { --t: #9db8ff; --t2: #ffffff; --fl: #263a96; --lines: repeating-linear-gradient(90deg, rgb(255 255 255 / .35) 0 2px, transparent 2px 110px), repeating-linear-gradient(90deg, rgb(255 255 255 / .06) 0 55px, transparent 55px 110px); }
+[data-look='afl'] { --t: #ffd24a; --t2: #ffffff; --fl: #2a6b2f; --lines: radial-gradient(60% 130% at 50% 50%, transparent 98%, rgb(255 255 255 / .55) 99% 100%, transparent 101%), repeating-linear-gradient(90deg, rgb(255 255 255 / .07) 0 46px, transparent 46px 92px); }
+
+/* In daylight the floors are lit up, and bright colors are deepened to stay readable. */
+[data-look] { --tone: var(--t); --floor: var(--fl); --chalk: #fff; }
+[data-theme='light'] [data-look] { --tone: color-mix(in oklab, var(--t) 42%, #150733); --floor: color-mix(in oklab, var(--fl) 82%, #fff); }
+
+/* ---------- a floor: the slab a sport's games sit on ---------- */
+
+.floor { position: relative; isolation: isolate; background: var(--lines), var(--floor); }
+
+/* The heading painted on it. */
+.ban { position: relative; display: flex; align-items: center; gap: 10px; min-height: 66px; padding: 0 14px; overflow: hidden; color: #fff; }
+.ban :is(h1, h3) { flex: none; max-width: 68%; margin: 0; font-family: var(--face); font-size: calc(33px * var(--size, 1)); font-style: var(--style, italic); font-weight: 900; line-height: 1; color: #fff; text-shadow: 0 2px 0 rgb(0 0 0 / .55), 0 0 14px rgb(0 0 0 / .7); }
+.ban .ic { flex: none; filter: drop-shadow(0 3px 4px rgb(0 0 0 / .55)); }
+.ban .art { position: absolute; right: 10px; bottom: 0; width: 132px; height: 66px; z-index: -1; opacity: .9; -webkit-mask: linear-gradient(90deg, rgb(0 0 0 / .15), #000 55%); mask: linear-gradient(90deg, rgb(0 0 0 / .15), #000 55%); }
+.paint { font: 900 58px var(--num); }
+
+.arena { border-radius: 16px; min-height: 124px; margin: 4px 0 2px; gap: 14px; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--t) 70%, transparent), inset 0 -60px 60px -30px rgb(0 0 0 / .45); }
+.arena h1 { font-size: calc(46px * var(--size, 1)); }
+.arena.long h1 { font-size: calc(35px * var(--size, 1)); }
+.arena .art { width: 200px; height: 100px; right: 12px; -webkit-mask-image: linear-gradient(90deg, transparent 12%, #000 72%); mask-image: linear-gradient(90deg, transparent 12%, #000 72%); }
+.arena[data-look='tennis'] { --net: 100px; }
+.arena p { margin-top: 5px; font: 700 17px/1.2 var(--name); color: #fff; text-shadow: 0 1px 3px #000; }
+.arena > div { min-width: 0; max-width: 62%; }
+.arena h1 { max-width: none; }
+
+/* ---------- what flies across a banner ---------- */
+
+.fly { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; container-type: inline-size; visibility: hidden; }
+:is(.arena, .live .ban, .grp:hover) .fly { visibility: visible; }
+.fly i, .fly svg { position: absolute; display: block; }
+.fly i { left: 0; bottom: 8px; opacity: 0; }
+.fly svg { position: static; width: 26px; height: 26px; }
+.arena .fly svg { width: 40px; height: 40px; }
+/* They run on a live section and at the top of a sport's own page, and anywhere you point. */
+[data-fx='full'] :is(.arena, .live .ban) .fly :is(i, svg) { animation-play-state: running; }
+[data-fx='full'] .fly i { animation: var(--mx) 5.2s infinite paused; }
+[data-fx='full'] .fly svg { animation: var(--my) 5.2s infinite paused; }
+[data-fx='full'] .grp:hover .fly :is(i, svg) { animation-play-state: running; }
+[data-fx='full'] .fly i:nth-child(2) { animation-delay: -1.3s; }
+[data-fx='full'] .fly i:nth-child(3) { animation-delay: -2.7s; }
+[data-fx='full'] .fly i:nth-child(4) { animation-delay: -3.9s; }
+
+/* Through the posts. */
+.toss { --mx: toss-x; --my: toss-y; }
+@keyframes toss-x { 0% { transform: translateX(-60px); opacity: 1; } 42% { transform: translateX(calc(100cqi + 20px)); opacity: 1; } 43%, 100% { transform: translateX(calc(100cqi + 20px)); opacity: 0; } }
+@keyframes toss-y { 0% { transform: translateY(6px) rotate(-26deg); animation-timing-function: cubic-bezier(.2, .7, .5, 1); } 22% { transform: translateY(-34px) rotate(14deg); animation-timing-function: cubic-bezier(.5, 0, .8, .4); } 42%, 100% { transform: translateY(-6px) rotate(56deg); } }
+/* Into the hoop, which is 52px from the right on a section and 65px on a page. */
+.shoot { --mx: shoot-x; --my: shoot-y; --in: 65px; }
+.arena .shoot { --in: 85px; }
+@keyframes shoot-x { 0% { transform: translateX(-40px); opacity: 1; } 30%, 40% { transform: translateX(calc(100cqi - var(--in))); opacity: 1; } 44%, 100% { transform: translateX(calc(100cqi - var(--in))); opacity: 0; } }
+@keyframes shoot-y { 0% { transform: translateY(0); animation-timing-function: cubic-bezier(.2, .8, .5, 1); } 17% { transform: translateY(-46px) rotate(-200deg); animation-timing-function: cubic-bezier(.5, 0, .9, .5); } 30% { transform: translateY(-18px) rotate(-360deg); animation-timing-function: linear; } 42%, 100% { transform: translateY(16px) rotate(-380deg); } }
+/* Along the ice into the net. */
+.slide { --mx: slide-x; --my: none; --in: 62px; }
+.slide i { bottom: 3px; }
+.slide i::before { content: ''; position: absolute; right: 60%; top: 46%; width: 90px; height: 3px; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--t)); }
+@keyframes slide-x { 0% { transform: translateX(-120px); opacity: 1; animation-timing-function: cubic-bezier(.3, .1, .5, 1); } 24%, 60% { transform: translateX(calc(100cqi - var(--in))); opacity: 1; } 66%, 100% { transform: translateX(calc(100cqi - var(--in))); opacity: 0; } }
+/* A pitch with a late break. */
+.pitch { --mx: pitch-x; --my: pitch-y; }
+@keyframes pitch-x { 0% { transform: translateX(100cqi); opacity: 1; animation-timing-function: linear; } 26% { transform: translateX(-60px); opacity: 1; } 27%, 100% { transform: translateX(-60px); opacity: 0; } }
+@keyframes pitch-y { 0% { transform: translateY(-34px) rotate(0); animation-timing-function: cubic-bezier(.7, 0, 1, .6); } 26%, 100% { transform: translateY(2px) rotate(-900deg); } }
+/* Bent into the net. */
+.kick { --mx: kick-x; --my: kick-y; }
+@keyframes kick-x { 0% { transform: translateX(-40px); opacity: 1; animation-timing-function: cubic-bezier(.3, .3, .6, 1); } 28%, 56% { transform: translateX(calc(100cqi - 72px)); opacity: 1; } 62%, 100% { transform: translateX(calc(100cqi - 72px)); opacity: 0; } }
+@keyframes kick-y { 0% { transform: translateY(0) rotate(0); animation-timing-function: cubic-bezier(.2, .7, .5, 1); } 18% { transform: translateY(-30px) rotate(500deg); animation-timing-function: cubic-bezier(.5, 0, .9, .5); } 28% { transform: translateY(-22px) rotate(720deg); animation-timing-function: cubic-bezier(.5, 0, .9, .5); } 38%, 100% { transform: translateY(2px) rotate(760deg); } }
+/* A putt that drops. */
+.putt { --mx: putt-x; --my: putt-y; --in: 56px; }
+.putt i { bottom: 2px; }
+.arena .putt { --in: 82px; }
+.arena .putt i { bottom: 8px; }
+@keyframes putt-x { 0% { transform: translateX(-30px); opacity: 1; animation-timing-function: cubic-bezier(.2, .6, .4, 1); } 40% { transform: translateX(calc(100cqi - var(--in))); opacity: 1; } 45%, 100% { transform: translateX(calc(100cqi - var(--in))); opacity: 0; } }
+@keyframes putt-y { 0% { transform: scale(.7) rotate(0); } 40% { transform: scale(.7) rotate(900deg); } 45%, 100% { transform: translateY(5px) scale(.2) rotate(900deg); } }
+/* Back and forth over the net. */
+.rally { --mx: rally-x; --my: rally-y; }
+@keyframes rally-x { 0%, 100% { transform: translateX(44cqi); opacity: 1; } 25% { transform: translateX(calc(100cqi - 30px)); } 50% { transform: translateX(50cqi); } 75% { transform: translateX(calc(100cqi - 34px)); } }
+@keyframes rally-y { 0%, 50%, 100% { transform: translateY(-4px); animation-timing-function: cubic-bezier(.2, .7, .5, 1); } 12%, 38%, 62%, 88% { transform: translateY(-34px) rotate(180deg); animation-timing-function: cubic-bezier(.5, 0, .8, .4); } 25%, 75% { transform: translateY(-4px) rotate(360deg); animation-timing-function: cubic-bezier(.2, .7, .5, 1); } }
+/* Two cars, or one car twice. */
+.drive { --mx: drive-x; --my: none; }
+.drive i { bottom: 9px; }
+.drive i::before { content: ''; position: absolute; right: 90%; top: 40%; width: 150px; height: 9px; background: linear-gradient(90deg, transparent, var(--t)) 0 0 / 100% 2px no-repeat, linear-gradient(90deg, transparent 30%, #fff) 0 100% / 100% 2px no-repeat; }
+.drive i svg { width: 40px; }
+.arena .drive i svg { width: 64px; height: 54px; }
+@keyframes drive-x { 0% { transform: translateX(-190px); opacity: 1; animation-timing-function: cubic-bezier(.5, 0, .8, .6); } 24% { transform: translateX(calc(100cqi + 170px)); opacity: 1; } 24.100%, 39% { transform: translateX(-190px); opacity: 0; } 39.100% { transform: translateX(-190px); opacity: 1; animation-timing-function: linear; } 54% { transform: translateX(calc(100cqi + 170px)); opacity: 1; } 55%, 100% { transform: translateX(calc(100cqi + 170px)); opacity: 0; } }
+/* Camera flashes in the crowd: four, one at a time. */
+.flash { --mx: flash; --my: none; }
+.flash i { left: 34%; bottom: 40px; }
+.flash i:nth-child(2) { left: 61%; bottom: 24px; }
+.flash i:nth-child(3) { left: 47%; bottom: 12px; }
+.flash i:nth-child(4) { left: 88%; bottom: 36px; }
+@keyframes flash { 0%, 9%, 100% { opacity: 0; transform: scale(.3); } 3% { opacity: .9; transform: scale(1); } }
+/* Marching pixels. */
+.march { --mx: march; --my: hop; }
+@keyframes march { 0% { transform: translateX(30cqi); opacity: 1; animation-timing-function: steps(12); } 100% { transform: translateX(calc(100cqi - 30px)); opacity: 1; } }
+@keyframes hop { 0%, 40%, 80% { transform: none; animation-timing-function: steps(1); } 20%, 60%, 100% { transform: translateY(-5px); animation-timing-function: steps(1); } }
+/* Up, then hammered down. */
+.spike { --mx: spike-x; --my: spike-y; }
+@keyframes spike-x { 0% { transform: translateX(30cqi); opacity: 1; } 24% { transform: translateX(calc(100cqi - 92px)); animation-timing-function: linear; } 36%, 100% { transform: translateX(calc(100cqi + 10px)); opacity: 1; } }
+@keyframes spike-y { 0% { transform: translateY(0); animation-timing-function: cubic-bezier(.2, .8, .5, 1); } 24% { transform: translateY(-44px) rotate(200deg); animation-timing-function: cubic-bezier(.6, 0, 1, .6); } 36%, 100% { transform: translateY(12px) rotate(700deg); } }
