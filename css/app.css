@@ -66,6 +66,7 @@ i, em { font-style: normal; }
 
 .strip { background: var(--board); display: flex; overflow-x: auto; scrollbar-width: none; border-top: 1px solid var(--board-2); min-height: 74px; }
 .strip::-webkit-scrollbar, .tabs::-webkit-scrollbar, .days::-webkit-scrollbar { display: none; }
+.strip:empty { display: none !important; }
 .cell {
   flex: none; width: 104px; padding: 6px 10px 7px; color: var(--on-board); text-decoration: none;
   border-right: 1px solid var(--board-2); display: grid; gap: 2px; align-content: start;

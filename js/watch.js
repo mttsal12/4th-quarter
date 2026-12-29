@@ -100,8 +100,8 @@ function makeOption(name, market, game, local, usual) {
     opt.ways = opt.ways.filter((w) => w.name !== 'Peacock');
     opt.note = 'NBC stations split Tuesday games by time zone. Peacock has this one everywhere.';
   } else {
-    opt.who = 'Some areas only';
     opt.works = local.set && playsHere ? true : null;
+    opt.who = opt.works ? 'Your area' : 'Some areas only';
     opt.maybe = !opt.works;
     opt.note = playsHere
       ? 'Your local team is playing, so your ' + ch.name + ' station should have it.'
