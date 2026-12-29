@@ -324,6 +324,8 @@ body[data-page='game'] .strip, body[data-page='teams'] .strip { display: none; }
   .tabs { padding: 0 10px; }
   .days a { flex: 0 0 84px; }
   .rows, .picks { grid-template-columns: 1fr 1fr; }
+  .rows { gap: 8px; background: none; border-radius: 0; overflow: visible; }
+  .g { border-radius: 5px; box-shadow: none; }
   .hs { padding: 22px 12px 18px; }
   .hs img { width: 84px; height: 84px; }
   .hn { font-size: 28px; }
@@ -337,6 +339,11 @@ body[data-page='game'] .strip, body[data-page='teams'] .strip { display: none; }
   .strip { display: flex !important; }
 }
 @media (min-width: 1080px) {
+  /* Leagues with a single game sit side by side. */
+  .block { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 8px; }
+  .block > h2, .block > .grp { grid-column: 1 / -1; }
+  .block > .grp:has(.g:only-child) { grid-column: span 1; }
+  .block > .grp:has(.g:only-child) .rows { grid-template-columns: 1fr; }
   .rows, .picks { grid-template-columns: 1fr 1fr 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -438,6 +438,8 @@ document.addEventListener('visibilitychange', tick);
 addEventListener('online', () => { for (const s of store.values()) if (s.error) s.triedAt = 0; tick(); });
 setInterval(tick, 5000);
 
+navigator.serviceWorker?.register('sw.js').catch(() => { /* private windows refuse it: the app still works */ });
+
 // Scores from before yesterday are no use offline.
 for (const k of Object.keys(localStorage)) if (k.startsWith('last:') && k.split('|')[1] < addDays(today(), -1)) localStorage.removeItem(k);
 

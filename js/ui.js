@@ -334,8 +334,9 @@ export function teamsPage(teams, ctx, unknown) {
     <p class="lead"><b>Local</b> teams are the ones whose area you live in. Their games stream in different places near home, so this decides what “Works for you” shows. <b>Favorite</b> teams go to the top of Home. Both stay on this device.</p>
     <input class="find" type="search" id="teamFind" placeholder="Find a team" aria-label="Find a team" value="${esc(ctx.teamQuery)}">
     ${others.length && !q ? `<section class="grp"><h3>Other favorites</h3><ul class="picks">${others.map(([k, t]) => `<li data-key="${esc(k)}">${logo(t, 26)}<span>${esc(t.name)}</span><button data-fav="${esc(k)}" aria-pressed="true">${ICONS.star}<i>Favorite</i></button></li>`).join('')}</ul></section>` : ''}
-    ${groups || '<p class="quiet">No team by that name. College teams and soccer clubs can be starred from any of their games.</p>'}
+    ${groups || '<p class="quiet">No team by that name here. For college teams and soccer clubs, use <a href="#/search">Search</a> and tap the star.</p>'}
     <section class="grp"><h3>Appearance</h3><div class="seg">${['auto', 'light', 'dark'].map((t) => `<button data-theme-set="${t}" aria-pressed="${t === theme}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div></section>
+    ${matchMedia('(display-mode: standalone)').matches || navigator.standalone ? '' : '<section class="grp"><h3>Put it on your home screen</h3><p class="quiet">On an iPhone, open this page in Safari, tap Share, then Add to Home Screen. On Android or a computer, open the browser’s menu and choose Install or Add to Home screen.</p></section>'}
     ${unknown.length ? `<section class="grp"><h3>Channels to add</h3><p class="quiet">The feed used these names and the app doesn’t know them yet: ${esc(unknown.join(', '))}.</p></section>` : ''}`;
 }
 
