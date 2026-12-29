@@ -180,7 +180,7 @@ function optionHtml(o) {
   </article>`;
 }
 
-const THINGS = { soccer: ['match', 'matches'], tennis: ['match', 'matches'], rugby: ['match', 'matches'], cricket: ['match', 'matches'], boxing: ['fight', 'fights'], mma: ['event', 'events'], golf: ['tournament', 'tournaments'], racing: ['race', 'races'] };
+const THINGS = { soccer: ['match', 'matches'], esports: ['match', 'matches'], tennis: ['match', 'matches'], rugby: ['match', 'matches'], cricket: ['match', 'matches'], boxing: ['fight', 'fights'], mma: ['event', 'events'], golf: ['tournament', 'tournaments'], racing: ['race', 'races'] };
 const thing = (g, one) => (THINGS[g.sport] || ['game', 'games'])[one ? 0 : 1];
 
 export function watchSection(g, local) {
@@ -278,6 +278,7 @@ function linesHtml(g) {
 }
 
 function detailsHtml(g, d) {
+  if (g.sport === 'esports') return '<p class="quiet">Source: PandaScore. These scores update about every 15 minutes.</p>';
   if (['tennis', 'cricket', 'tgl'].includes(g.sport)) return '';
   if (d === undefined) return '<p class="quiet">Loading stats…</p>';
   if (!d) return '<p class="quiet">No stats for this game yet.</p>';

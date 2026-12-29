@@ -48,11 +48,15 @@ export const LEAGUES = {
   rugby: { path: 'rugby/all', query: 'limit=200', name: 'Rugby', sport: 'rugby', homeFirst: true },
   cricket: { name: 'Cricket', sport: 'cricket', homeFirst: true, load: loadCricket },
   afl: { path: 'australian-football/afl', name: 'AFL', sport: 'afl', homeFirst: true },
+  esports: { name: 'Esports', sport: 'esports', load: loadEsports, slow: true },
   ufl: { path: 'football/ufl', name: 'UFL', sport: 'football' },
 };
 
+// Turn on once the PANDASCORE_TOKEN secret is set and the "data" branch has esports.json.
+const ESPORTS_ON = false;
+
 export const TABS = [
-  { id: 'home', name: 'Home', leagues: Object.keys(LEAGUES).filter((l) => l !== 'fcs' && l !== 'mma') },
+  { id: 'home', name: 'Home', leagues: Object.keys(LEAGUES).filter((l) => l !== 'fcs' && l !== 'mma' && (ESPORTS_ON || l !== 'esports')) },
   { id: 'nfl', name: 'NFL', leagues: ['nfl'] },
   { id: 'cfb', name: 'College Football', leagues: ['cfb', 'fcs'] },
   { id: 'nba', name: 'NBA', leagues: ['nba'] },
@@ -66,6 +70,7 @@ export const TABS = [
   { id: 'golf', name: 'Golf', leagues: ['pga', 'lpga', 'tgl'] },
   { id: 'tennis', name: 'Tennis', leagues: ['atp', 'wta'] },
   { id: 'racing', name: 'Racing', leagues: ['f1', 'nascar', 'indycar'] },
+  ...(ESPORTS_ON ? [{ id: 'esports', name: 'Esports', leagues: ['esports'] }] : []),
   { id: 'more', name: 'More', leagues: ['pwhl', 'chockey', 'gleague', 'nll', 'pll', 'volleyw', 'volleym', 'cbase', 'softball', 'rugby', 'cricket', 'afl', 'ufl'] },
 ];
 
@@ -432,6 +437,37 @@ async function loadCricket(leagueKey, day) {
   return { games, next: null };
 }
 
+// ---------- esports, from PandaScore ----------
+
+// PandaScore needs a private key, so a GitHub Action fetches it every 15 minutes
+// (.github/workflows/esports.yml) and leaves this small file on the "data" branch.
+const ESPORTS_FILE = 'https://raw.githubusercontent.com/mttsal12/wheres-it-on/data/esports.json';
+
+let esports = { at: 0 };
+async function esportsMatches() {
+  if (Date.now() - esports.at > 60e3) esports = { at: Date.now(), list: getJson(ESPORTS_FILE).then((d) => d.matches.map(toEsports)) };
+  try { return await esports.list; } catch (err) { esports = { at: 0 }; throw err; }
+}
+
+function toEsports(m) {
+  const state = { running: 'in', finished: 'post', canceled: 'off', postponed: 'off' }[m.status] || 'pre';
+  return {
+    id: String(m.id), league: 'esports', day: easternDay(new Date(m.start)), sport: 'esports', leagueName: m.game, kind: 'match', name: m.teams.map((t) => t.name).join(' vs. '),
+    start: m.start, timeKnown: true, state, detail: '', label: { in: 'Live', post: 'Final', off: m.status === 'canceled' ? 'Canceled' : 'Postponed', pre: '' }[state],
+    venue: '', note: [`${m.league} ${m.event}`.trim(), m.stage, m.bestOf ? 'Best of ' + m.bestOf : ''].filter(Boolean).join(', '), listings: [], from: 'PandaScore',
+    streams: m.streams.filter((s) => https(s.url)),
+    sides: m.teams.map((t) => ({
+      key: 'esports:' + t.id, id: String(t.id), name: t.name, short: t.name, place: '', abbr: t.short, color: null, altColor: null, logo: https(t.logo), logoDark: https(t.logo),
+      homeAway: '', score: state === 'in' || state === 'post' ? String(t.score) : '', winner: t.won, rank: null, record: '', lines: [],
+    })),
+  };
+}
+
+async function loadEsports(leagueKey, day) {
+  const all = await esportsMatches();
+  return { games: all.filter((g) => g.day === day), next: all.map((g) => g.day).filter((d) => d > day).sort()[0] || null };
+}
+
 // ---------- boxing and small MMA shows, from TheSportsDB ----------
 
 // These are listings only: a name, a date, a place and sometimes a start time.
@@ -504,7 +540,7 @@ function statValue(team, name) {
 }
 
 // Stats and leaders for one game. These have none in the feed.
-const NO_DETAILS = ['mma', 'boxing', 'golf', 'racing', 'tennis', 'cricket', 'tgl'];
+const NO_DETAILS = ['mma', 'boxing', 'golf', 'racing', 'tennis', 'cricket', 'tgl', 'esports'];
 export async function loadDetails(game) {
   const lg = LEAGUES[game.league];
   if (NO_DETAILS.includes(lg.sport)) return null;

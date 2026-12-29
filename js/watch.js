@@ -115,12 +115,26 @@ function makeOption(name, market, game, local, usual) {
 
 // Returns { options, source, sometimes, what }. source: 'feed', 'usual' or 'none'.
 // sometimes: services that show part of this competition, when nothing is listed.
+// Sites the leagues themselves stream on.
+const STREAM_SITES = {
+  'twitch.tv': { name: 'Twitch', color: '#6a3fc0' }, 'youtube.com': { name: 'YouTube', color: '#b80000' }, 'kick.com': { name: 'Kick', color: '#1d5c12' },
+};
+
 export function whereToWatch(game, local) {
   const listings = game.listings.filter((l) => !NOT_US.includes(l.name));
   if (listings.some((l) => isTuesdayNba(game, l.name)) && !listings.some((l) => l.name === 'Peacock')) listings.push({ name: 'Peacock', market: 'national' });
   const options = listings.map((l) => makeOption(l.name, l.market, game, local));
   let source = 'feed';
   let sometimes = [];
+
+  // Esports matches come with links to their own official broadcasts.
+  for (const [host, s] of new Map((game.streams || []).map((s) => [new URL(s.url).hostname.replace(/^(www|m)\./, ''), s]))) {
+    const site = STREAM_SITES[host];
+    if (site) options.push({
+      channel: site.name, tag: site.name, feedName: site.name, area: 'us', who: s.lang === 'en' ? 'Anyone' : 'Anyone, not in English', note: '', checked: 'official',
+      works: true, maybe: false, ways: [{ name: site.name, kind: 'Streaming', plan: 'Free, the event’s official stream', url: s.url, color: site.color }],
+    });
+  }
 
   if (options.some((o) => o.area === 'region')) {
     const svc = SERVICES.sundayticket;
@@ -140,7 +154,7 @@ export function whereToWatch(game, local) {
   }
 
   let what = game.leagueName;
-  if (!listings.length) {
+  if (!listings.length && !(game.sport === 'esports' && options.length)) {
     const named = USUAL_BY_NAME.find((u) => (u.league === game.league || u.sport === game.sport) && u.match.test(`${game.name} ${game.note}`));
     const usual = named || (game.sport === 'soccer' ? USUAL_SOCCER[game.leagueName] : USUAL[game.league]);
     what = usual?.what || what;

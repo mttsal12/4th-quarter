@@ -237,16 +237,16 @@ const byStart = (a, b) => a.start.localeCompare(b.start) || bestRank(a) - bestRa
 function groupsOf(games, home) {
   const map = new Map();
   for (const g of games) {
-    const name = ['soccer', 'tennis'].includes(g.sport) && !home ? g.leagueName : LEAGUE_NAMES[g.league] || g.leagueName;
+    const name = ['soccer', 'tennis', 'esports'].includes(g.sport) && !home ? g.leagueName : LEAGUE_NAMES[g.league] || g.leagueName;
     if (!map.has(name)) map.set(name, []);
     map.get(name).push(g);
   }
-  const oneLeague = !home && route.tab.leagues.length === 1 && games[0]?.sport !== 'soccer';
+  const oneLeague = !home && route.tab.leagues.length === 1 && !['soccer', 'esports'].includes(games[0]?.sport);
   const groups = [...map].map(([name, list]) => ({ name: oneLeague ? '' : name, games: list.sort(byStart), cap: home ? 6 : route.tab?.id === 'more' ? 8 : games[0]?.sport === 'tennis' ? 12 : 0 }));
   if (!home && games[0]?.sport === 'soccer') groups.sort((a, b) => soccerRank(a.name) - soccerRank(b.name));
   return groups;
 }
-const LEAGUE_NAMES = { soccer: 'Soccer', atp: 'Tennis', wta: 'Tennis', cricket: 'Cricket' };
+const LEAGUE_NAMES = { soccer: 'Soccer', atp: 'Tennis', wta: 'Tennis', cricket: 'Cricket', esports: 'Esports' };
 
 // ---------- drawing ----------
 
@@ -265,7 +265,7 @@ function render() {
 
   const inMemory = [...store].filter(([k, s]) => k.endsWith('|' + today()) && s.games && Date.now() - s.at < SLOW * 2).flatMap(([, s]) => s.games);
   const order = { in: 0, pre: 1, post: 2, off: 3 };
-  const stripGames = topGames(inMemory.filter((g) => g.kind === 'match' && !['tennis', 'cricket'].includes(g.sport) && g.state !== 'off'), 40)
+  const stripGames = topGames(inMemory.filter((g) => g.kind === 'match' && !['tennis', 'cricket', 'esports'].includes(g.sport) && g.state !== 'off'), 40)
     .sort((a, b) => isFav(b) - isFav(a) || order[a.state] - order[b.state] || byStart(a, b));
   patch($('strip'), ui.strip(stripGames));
 
