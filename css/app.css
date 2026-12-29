@@ -63,6 +63,8 @@ i, em { font-style: normal; }
 .tools { display: flex; gap: 4px; }
 .tools a { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; font: 600 17px var(--name); border-radius: 6px; }
 .tools a:hover, .tools [aria-current] { background: var(--board-2); }
+.tools span { white-space: nowrap; }
+@media (max-width: 430px) { .tools a:first-child span { position: absolute; clip-path: inset(50%); } }
 
 .strip { background: var(--board); display: flex; overflow-x: auto; scrollbar-width: none; border-top: 1px solid var(--board-2); min-height: 74px; }
 .strip::-webkit-scrollbar, .tabs::-webkit-scrollbar, .days::-webkit-scrollbar { display: none; }
@@ -191,7 +193,7 @@ h2 { font: 800 25px/1.1 var(--num); }
 .hero.card { display: block; padding: 18px 16px; }
 .hero.card h1 { font: 800 30px/1.05 var(--num); }
 
-.cols { display: grid; gap: 0 28px; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 28px; }
 .watch > h2 { font-size: 30px; margin: 18px 0 8px; }
 .watch h3 { font: 700 18px/1.2 var(--name); margin: 16px 0 7px; color: var(--muted); }
 .ask { background: var(--panel); border: 2px solid var(--link); border-radius: 8px; padding: 12px 14px; }
@@ -250,6 +252,50 @@ table { border-collapse: collapse; width: 100%; }
 .f small { color: var(--muted); }
 .f.win b { font-weight: 850; }
 .f.lose b { color: var(--muted); font-weight: 500; }
+
+/* ---------- golf, racing, tennis and cricket ---------- */
+
+.ld { display: grid; grid-template-columns: 26px 1fr auto; font: 600 17px/1.25 var(--name); }
+.ld i { color: var(--muted); font-weight: 500; }
+.ld b { font: 800 20px/1 var(--num); }
+.bn { font: 600 14px var(--name); color: var(--muted); }
+.card .note { display: block; }
+.set { flex: none; min-width: 20px; text-align: center; font: 600 23px/1 var(--num); color: var(--muted); }
+.set.up { font-weight: 850; color: var(--ink); }
+.nm + .rec { flex: 1; }
+.t .rec:empty { flex: 1; }
+.ck { display: grid; }
+.ck > span { font: 750 19px/1.1 var(--num); }
+.ck.lose > span { color: var(--muted); }
+.mid.long .hsc { font-size: 24px; min-width: 0; grid-column: 1 / -1; background: none; color: inherit; padding: 2px 0; }
+.mid.paused .hsc { background: var(--board-2); color: inherit; }
+.mid.paused .hst, .hst.paused { color: inherit; }
+.board th, .board td { padding: 6px 7px; font: 500 17px/1.2 var(--name); text-align: center; border-top: 1px solid var(--line); }
+.board thead th, .board thead td { border: 0; color: var(--muted); font-size: 15px; }
+.board tbody th { text-align: left; font-weight: 650; width: 100%; }
+.board td:first-child { color: var(--muted); text-align: left; padding-left: 0; }
+.board img { vertical-align: -4px; margin-right: 8px; object-fit: contain; }
+.board b { font: 800 21px/1 var(--num); }
+.board .win th { font-weight: 850; }
+.sess li { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 7px 0; border-top: 1px solid var(--line); }
+.sess li:first-child { border: 0; }
+.sess span { color: var(--muted); }
+.sess span:last-child:empty { display: none; }
+.sess .post b { color: var(--muted); font-weight: 600; }
+
+/* ---------- search ---------- */
+
+.hit h3 { display: grid; grid-template-columns: 26px minmax(0, 1fr) 44px; align-items: center; gap: 0 9px; min-height: 48px; margin: 0; color: var(--ink); font-size: 19px; }
+.hit h3 > :first-child:not(.logo) { grid-column: 1 / 3; }
+.hit h3 .logo { grid-row: 1 / 3; }
+.hit h3 span:not(.logo) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: end; }
+.hit h3 small { grid-column: 2; align-self: start; color: var(--muted); font-size: 15px; font-weight: 500; }
+.hit h3 > :first-child:not(.logo) + small { grid-column: 1 / 3; }
+.hit h3 button { grid-area: 1 / 3 / 3; width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--link); }
+.hit h3 [aria-pressed='true'] svg { fill: currentColor; }
+.hit .quiet { margin: 0 2px 10px; }
+.btn { display: inline-grid; place-items: center; min-height: 44px; padding: 0 16px; border-radius: 6px; border: 1px solid var(--link); color: var(--link); font: 700 17px var(--name); text-decoration: none; }
+.btn:hover { background: var(--plate); }
 
 /* ---------- my teams ---------- */
 

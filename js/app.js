@@ -1,7 +1,7 @@
 // Routing, state, refresh timing and clicks. Feed calls are in feed.js,
 // streaming facts in channels.js, HTML in ui.js.
 
-import { TABS, loadDay, loadDetails, findNextDay, today, addDays } from './feed.js';
+import { TABS, LEAGUES, loadDay, loadDetails, findNextDay, today, addDays, searchNames, nextGameOf, nextSoccerDay, findFighter, upcomingBoxing } from './feed.js';
 import { SOCCER_ORDER } from './channels.js';
 import { unknownNames } from './watch.js';
 import { TEAMS } from './teams.js';
@@ -16,16 +16,17 @@ const ctx = {
   favs: read('favs', {}),
   expanded: new Set(),
   teamQuery: '',
+  search: { q: '', state: 'idle', teams: [], leagues: [], days: [] },
   top: topGames,
 };
 let route = parseRoute();
 
-// ---------- routes: #/  #/nba  #/nba/20270102  #/game/nba/ID/DAY  #/teams ----------
+// ---------- routes: #/  #/nba  #/nba/20270102  #/game/nba/ID/DAY  #/teams  #/search ----------
 
 function parseRoute() {
   const [a, b, c, d] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   if (a === 'game' && b && c) return { page: 'game', league: b, id: c, day: d || today() };
-  if (a === 'teams') return { page: 'teams' };
+  if (a === 'teams' || a === 'search') return { page: a };
   const tab = TABS.find((t) => t.id === a) || TABS[0];
   return { page: 'tab', tab, day: /^\d{8}$/.test(b) ? b : today() };
 }
@@ -68,18 +69,20 @@ async function refresh(league, day) {
 const FAST = 25e3, STRIP = 60e3, SLOW = 5 * 60e3;
 
 // Live now, or due to start about now.
-const isHot = (g) => g.state === 'in' || (g.state === 'pre' && Date.parse(g.start) - Date.now() < 5 * 60e3 && Date.now() - Date.parse(g.start) < 3 * 3600e3);
+const isHot = (g) => (g.state === 'in' && !g.paused) || (g.state === 'pre' && Date.parse(g.start) - Date.now() < 5 * 60e3 && Date.now() - Date.parse(g.start) < 3 * 3600e3);
 
 function isDue(s, fast = FAST) {
   if (!s.triedAt) return true;
   const age = Date.now() - s.triedAt;
   if (s.error) return age > Math.min(FAST * s.fails, SLOW);
-  return age > (s.games?.some(isHot) ? fast : SLOW);
+  // A league with nothing on that day hardly needs asking again.
+  return age > (s.games?.some(isHot) ? fast : s.games?.length ? SLOW : SLOW * 6);
 }
 
 // The league-days the current screen shows. Nothing else is loaded.
 function onScreen() {
   if (route.page === 'game') return [[route.league, route.day]];
+  if (route.page === 'search') return ctx.search.days;
   if (route.page !== 'tab') return [];
   const list = route.tab.leagues.map((l) => [l, route.day]);
   for (const l of route.tab.leagues) {
@@ -91,13 +94,15 @@ function onScreen() {
 
 function tick() {
   if (document.hidden) return;
+  // Left open overnight: "today" moves on.
+  if (route.page === 'tab' && !/\d{8}/.test(location.hash) && route.day !== today()) { route = parseRoute(); render(); }
   const main = onScreen();
-  for (const [league, day] of main) if (isDue(slot(league, day))) refresh(league, day);
+  for (const [league, day] of main) if (isDue(slot(league, day), LEAGUES[league].slow ? STRIP : FAST)) refresh(league, day);
   // Live games in the strip keep moving too, a little slower.
   if ($('strip').offsetHeight) {
     for (const [key, s] of store) {
       const [league, day] = key.split('|');
-      if (day === today() && s.games?.some(isHot) && isDue(s, STRIP)) refresh(league, day);
+      if (day === today() && !LEAGUES[league].slow && s.games?.some(isHot) && isDue(s, STRIP)) refresh(league, day);
     }
   }
   if (route.page === 'game') tickDetails();
@@ -134,6 +139,85 @@ async function tickDetails() {
   queueRender();
 }
 
+// ---------- search ----------
+
+let searchTimer;
+function setQuery(q) {
+  const word = q.trim();
+  ctx.search = { q, state: word.length < 2 ? 'idle' : 'loading', teams: [], leagues: [], days: [] };
+  clearTimeout(searchTimer);
+  if (word.length >= 2) searchTimer = setTimeout(() => runSearch(word), 350);
+  render();
+}
+
+// Names come from the feed's search; each then gets its live or next game.
+async function runSearch(word) {
+  const mine = ctx.search;
+  const show = (day, league) => { if (!mine.days.some(([l, d]) => l === league && d === day)) mine.days.push([league, day]); };
+  const update = () => { if (ctx.search === mine) { tick(); queueRender(); } };
+  upcomingBoxing().then((list) => {
+    for (const g of list) if (g.day >= today() && g.name.toLowerCase().includes(word.toLowerCase())) show(g.day, 'boxing');
+    update();
+  }).catch(() => {});
+  let found;
+  try { found = await searchNames(word); } catch { mine.state = 'error'; return update(); }
+  if (ctx.search !== mine) return;
+  mine.teams = found.teams;
+  mine.leagues = found.leagues;
+  mine.state = 'done';
+  if (found.people.some((p) => p.sport === 'tennis')) for (const l of ['atp', 'wta']) { show(today(), l); show(addDays(today(), 1), l); }
+  update();
+  const jobs = [
+    ...mine.teams.map(async (t) => {
+      const next = await nextGameOf(t);
+      t.next = next;
+      if (next) show(next.day, t.league);
+    }),
+    ...mine.leagues.map(async (l) => {
+      l.day = l.league === 'soccer' ? await nextSoccerDay(l.slug) : await nextLeagueDay(l.league);
+      if (l.day) show(l.day, l.league);
+    }),
+    ...found.people.filter((p) => p.sport === 'mma').slice(0, 3).map(async (p) => {
+      const hit = await findFighter(p.name);
+      if (hit) { mine.fights = [...(mine.fights || []), hit.id]; show(hit.day, hit.league); }
+    }),
+  ];
+  await Promise.all(jobs.map((j) => j.catch(() => {}).then(update)));
+  mine.settled = true;
+  update();
+}
+
+async function nextLeagueDay(league) {
+  const s = slot(league, today());
+  if (!s.games) await refresh(league, today());
+  if (s.games?.some((g) => g.state === 'in' || g.state === 'pre')) return today();
+  return findNextDay(league, today(), s.next);
+}
+
+const open = (g) => g.state === 'in' || g.state === 'pre';
+// Live first, then soonest.
+const soonest = (a, b) => (b.state === 'in') - (a.state === 'in') || a.start.localeCompare(b.start);
+
+function drawSearch() {
+  const { q, teams, leagues, fights = [] } = ctx.search;
+  const word = q.trim().toLowerCase();
+  const loaded = [...store.values()].flatMap((s) => s.games || []);
+  const used = new Set();
+  const teamHits = teams.map((t) => {
+    const key = `${t.league === 'soccer' ? 'soccer' : LEAGUES[t.league].path.split('/')[1]}:${t.id}`;
+    const game = loaded.filter((g) => g.league === t.league && g.day >= today() && open(g) && (g.id === t.next?.id || g.sides.some((s) => s.key === key))).sort(soonest)[0];
+    if (game) used.add(game.id);
+    return { ...t, key, game };
+  });
+  const leagueHits = leagues.map((l) => ({ ...l, games: l.day ? slot(l.league, l.day).games?.filter((g) => open(g) && (l.league !== 'soccer' || g.leagueId === l.id)).sort(soonest).slice(0, 4) : [] }));
+  leagueHits.forEach((l) => l.games?.forEach((g) => used.add(g.id)));
+  // Anything already loaded that has the word in it: fighters, players, golfers, events.
+  const has = (g) => [g.name, ...g.sides.map((s) => s.name), ...(g.bouts || []).flatMap((b) => b.sides.map((s) => s.name)), ...(g.board || []).map((p) => p.name)].some((n) => n.toLowerCase().includes(word));
+  const games = word.length < 2 ? [] : [...new Map(loaded.filter((g) => !used.has(g.id) && g.day >= today() && open(g) && (fights.includes(g.id) || has(g))).map((g) => [g.id, g])).values()].sort(soonest).slice(0, 8);
+  const tabHits = word.length < 2 ? [] : TABS.filter((t) => t.id !== 'home' && t.name.toLowerCase().includes(word));
+  return ui.searchPage(ctx.search, { teamHits, leagueHits, games, tabHits }, ctx);
+}
+
 // ---------- order and grouping ----------
 
 const soccerRank = (name) => { const i = SOCCER_ORDER.indexOf(name); return i < 0 ? 99 : i; };
@@ -153,16 +237,16 @@ const byStart = (a, b) => a.start.localeCompare(b.start) || bestRank(a) - bestRa
 function groupsOf(games, home) {
   const map = new Map();
   for (const g of games) {
-    const name = g.sport === 'soccer' && !home ? g.leagueName : LEAGUE_NAMES[g.league] || g.leagueName;
+    const name = ['soccer', 'tennis'].includes(g.sport) && !home ? g.leagueName : LEAGUE_NAMES[g.league] || g.leagueName;
     if (!map.has(name)) map.set(name, []);
     map.get(name).push(g);
   }
   const oneLeague = !home && route.tab.leagues.length === 1 && games[0]?.sport !== 'soccer';
-  const groups = [...map].map(([name, list]) => ({ name: oneLeague ? '' : name, games: list.sort(byStart), cap: home ? 6 : 0 }));
+  const groups = [...map].map(([name, list]) => ({ name: oneLeague ? '' : name, games: list.sort(byStart), cap: home ? 6 : route.tab?.id === 'more' ? 8 : games[0]?.sport === 'tennis' ? 12 : 0 }));
   if (!home && games[0]?.sport === 'soccer') groups.sort((a, b) => soccerRank(a.name) - soccerRank(b.name));
   return groups;
 }
-const LEAGUE_NAMES = { soccer: 'Soccer' };
+const LEAGUE_NAMES = { soccer: 'Soccer', atp: 'Tennis', wta: 'Tennis', cricket: 'Cricket' };
 
 // ---------- drawing ----------
 
@@ -176,34 +260,39 @@ function queueRender() {
 function render() {
   const onGame = route.page === 'game';
   document.body.dataset.page = route.page;
-  patch($('tools'), `<a href="#/teams"${route.page === 'teams' ? ' aria-current="page"' : ''}>${ui.ICONS.star}<span>My teams</span></a>`);
+  patch($('tools'), `<a href="#/search"${route.page === 'search' ? ' aria-current="page"' : ''}>${ui.ICONS.search}<span>Search</span></a><a href="#/teams"${route.page === 'teams' ? ' aria-current="page"' : ''}>${ui.ICONS.star}<span>My teams</span></a>`);
   patch($('tabs'), ui.tabs(route.page === 'tab' ? route.tab.id : ''));
 
   const inMemory = [...store].filter(([k, s]) => k.endsWith('|' + today()) && s.games && Date.now() - s.at < SLOW * 2).flatMap(([, s]) => s.games);
   const order = { in: 0, pre: 1, post: 2, off: 3 };
-  const stripGames = topGames(inMemory.filter((g) => g.kind === 'match' && g.state !== 'off'), 40)
+  const stripGames = topGames(inMemory.filter((g) => g.kind === 'match' && !['tennis', 'cricket'].includes(g.sport) && g.state !== 'off'), 40)
     .sort((a, b) => isFav(b) - isFav(a) || order[a.state] - order[b.state] || byStart(a, b));
   patch($('strip'), ui.strip(stripGames));
 
   let html;
   if (onGame) html = drawGame();
   else if (route.page === 'teams') html = ui.teamsPage(TEAMS, ctx, [...unknownNames]);
+  else if (route.page === 'search') html = drawSearch();
   else html = drawTab();
   patch($('main'), html);
 }
+
+// Joint tournaments are in both the ATP and WTA lists.
+const unique = (games) => [...new Map(games.map((g) => [g.id, g])).values()];
 
 function drawTab() {
   const { tab, day } = route;
   const home = tab.id === 'home';
   const slots = tab.leagues.map((l) => slot(l, day));
-  const seen = new Set();
-  const games = slots.flatMap((s) => s.games || []).filter((g) => !seen.has(g.id) && seen.add(g.id));
-  let html = ui.dayPicker(tab.id, day) + feedNotice(slots);
+  const games = unique(slots.flatMap((s) => s.games || []));
+  let html = ui.dayPicker(tab.id, day) + feedNotice(slots.filter((s, i) => !home || tab.leagues[i] !== 'boxing'));
 
   const mine = home ? games.filter(isFav) : [];
   if (mine.length) html += ui.sections(mine, (list) => [{ name: '', games: list.sort(byStart) }], ctx, 'fav').replace(/^/, '<div class="mine"><h2 class="mt">My teams</h2>') + '</div>';
   const rest = home ? games.filter((g) => !isFav(g)) : games;
   html += ui.sections(rest, (list) => groupsOf(list, home), ctx, tab.id + day);
+
+  if (tab.main && games.length && !games.some((g) => g.league === tab.main) && slot(tab.main, day).games) html += drawNext(tab, day, [tab.main]);
 
   const waiting = slots.some((s) => !s.games && !s.error);
   if (!games.length && waiting) return html + ui.loading();
@@ -212,15 +301,15 @@ function drawTab() {
 }
 
 // An empty tab says when the next event is, and shows it.
-function drawNext(tab, day) {
+function drawNext(tab, day, leagues = tab.leagues) {
   const word = day === today() ? 'today' : 'on ' + ui.dayName(day).replace(/^(Yesterday|Tomorrow)$/, (m) => m.toLowerCase());
-  const lead = `<p class="empty">No ${ui.esc(tab.name)} ${word}.`;
-  tab.leagues.forEach((l) => lookAhead(l, day, slot(l, day).next));
-  const found = tab.leagues.map((l) => [l, nextDays.get(l + '|' + day)]);
+  const lead = `<p class="empty">No ${ui.esc(leagues.length === 1 ? LEAGUES[leagues[0]].name : tab.name)} ${word}.`;
+  leagues.forEach((l) => lookAhead(l, day, slot(l, day).next));
+  const found = leagues.map((l) => [l, nextDays.get(l + '|' + day)]);
   if (found.some(([, d]) => d === 'loading' || d === undefined)) return lead + ' Looking for the next one…</p>';
   const next = found.map(([, d]) => d).filter(Boolean).sort()[0];
   if (!next) return lead + ' No upcoming events are listed yet.</p>';
-  const games = found.filter(([, d]) => d === next).flatMap(([l]) => slot(l, next).games || []);
+  const games = unique(found.filter(([, d]) => d === next).flatMap(([l]) => slot(l, next).games || []));
   return lead + ` The next is <a href="#/${tab.id}/${next}">${ui.esc(ui.dayName(next))}</a>.</p>` + ui.sections(games, (list) => groupsOf(list, false), ctx, tab.id + next);
 }
 
@@ -303,7 +392,15 @@ document.addEventListener('click', (e) => {
   render();
 });
 
+// Not every team has a logo, or one for dark backgrounds.
+document.addEventListener('error', (e) => {
+  if (e.target.tagName !== 'IMG' || ui.badLogos.has(e.target.src)) return;
+  ui.badLogos.add(e.target.src);
+  queueRender();
+}, true);
+
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'find') return setQuery(e.target.value);
   if (e.target.id !== 'teamFind') return;
   ctx.teamQuery = e.target.value;
   render();
@@ -334,6 +431,7 @@ addEventListener('hashchange', () => {
   render();
   scrollTo(0, scrolls.get(lastHash) && route.page === 'tab' ? scrolls.get(lastHash) : 0);
   showCurrent();
+  if (route.page === 'search') $('find')?.focus();
   tick();
 });
 document.addEventListener('visibilitychange', tick);

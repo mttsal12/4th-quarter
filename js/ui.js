@@ -10,6 +10,7 @@ const icon = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none"
 export const ICONS = {
   star: icon('<path d="M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1.100 5.900L12 16.800l-5.300 2.900 1.100-5.900L3.500 9.700l5.900-.8z"/>'),
   pin: icon('<path d="M12 21s-6.500-6-6.500-11a6.500 6.500 0 0 1 13 0c0 5-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.300"/>'),
+  search: icon('<circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21"/>'),
   back: icon('<path d="M15 5l-7 7 7 7"/>'),
 };
 
@@ -23,7 +24,12 @@ export function dayName(day) {
   const n = { [addDays(today(), -1)]: 'Yesterday', [today()]: 'Today', [addDays(today(), 1)]: 'Tomorrow' }[day];
   return n || dayDate(day).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
 }
-const startText = (g) => (g.timeKnown ? time(g.start) : 'Time TBD');
+// A golf tournament has dates, not a start time.
+function startText(g) {
+  if (!g.end) return g.timeKnown ? time(g.start) : 'Time TBD';
+  const d = (iso) => new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  return d(g.start) + ' to ' + d(g.end);
+}
 
 export const gameUrl = (g) => `#/game/${g.league}/${encodeURIComponent(g.id)}/${g.day}`;
 
@@ -40,8 +46,12 @@ function barColor(s) {
   return !bad(s.color) ? s.color : !bad(s.altColor) ? s.altColor : 'var(--muted)';
 }
 
+// Logos that failed to load. app.js adds to this and draws again.
+export const badLogos = new Set();
+const logoSrc = (s, onDark) => [onDark && s.logoDark, s.logo].find((u) => u && !badLogos.has(u));
+
 function logo(s, size, onDark = dark()) {
-  const src = onDark ? s.logoDark || s.logo : s.logo;
+  const src = logoSrc(s, onDark);
   return src
     ? `<img class="logo" src="${esc(src)}" width="${size}" height="${size}" alt="" loading="lazy" decoding="async">`
     : `<span class="logo none" style="width:${size}px;height:${size}px">${esc((s.abbr || s.short || '?').slice(0, 1))}</span>`;
@@ -57,7 +67,7 @@ function tagHtml(g, local) {
 }
 
 function statusHtml(g) {
-  if (g.state === 'in') return `<span class="st live">${esc(g.label)}</span>`;
+  if (g.state === 'in') return `<span class="st${g.paused ? '' : ' live'}">${esc(g.label)}</span>`;
   if (g.state === 'pre') return `<span class="st time">${esc(startText(g))}</span>`;
   return `<span class="st">${esc(g.label)}</span>`;
 }
@@ -66,9 +76,12 @@ function statusHtml(g) {
 
 export function row(g, ctx) {
   if (g.kind === 'card') return cardRow(g, ctx);
+  if (g.kind === 'board') return boardRow(g, ctx);
+  if (g.sport === 'cricket') return cricketRow(g, ctx);
   const wide = g.sport === 'basketball' ? ' wide' : '';
   const team = (s) => `<span class="t${outcome(g, s)}">${logo(s, 26)}<span class="nm">${s.rank ? `<i class="rk">${s.rank}</i>` : ''}${esc(s.short)}</span><span class="rec">${esc(s.record)}</span>${
-    s.score !== '' ? `<b class="sc${wide}">${esc(s.score)}${s.shootout != null ? `<sup>${esc(s.shootout)}</sup>` : ''}</b>` : ''}</span>`;
+    g.sport === 'tennis' ? s.lines.map((n, i) => `<b class="set${+n > +g.sides.find((x) => x !== s).lines[i] ? ' up' : ''}">${esc(n)}</b>`).join('')
+      : s.score !== '' ? `<b class="sc${wide}">${esc(s.score)}${s.shootout != null ? `<sup>${esc(s.shootout)}</sup>` : ''}</b>` : ''}</span>`;
   const [a, b] = g.sides;
   return `<a class="g ${g.state}" href="${gameUrl(g)}" data-key="${g.league}-${esc(g.id)}" style="--a:${barColor(a)};--b:${barColor(b)}">
     <span class="teams">${team(a)}${team(b)}</span>
@@ -79,7 +92,23 @@ function cardRow(g, ctx) {
   const main = g.bouts.slice(0, 3).map((b) => `<span class="bt">${esc(b.sides[0]?.short)} vs. ${esc(b.sides[1]?.short)}</span>`).join('');
   return `<a class="g card ${g.state}" href="${gameUrl(g)}" data-key="${g.league}-${esc(g.id)}">
     <span class="teams"><b class="ev">${esc(g.name)}</b>${main}</span>
-    <span class="side">${statusHtml(g)}${tagHtml(g, ctx.local)}</span></a>`;
+    <span class="side">${statusHtml(g)}${g.note ? `<span class="note">${esc(g.note)}</span>` : ''}${tagHtml(g, ctx.local)}</span></a>`;
+}
+
+// Golf and racing: the event and its first three.
+function boardRow(g, ctx) {
+  const lead = g.board.slice(0, 3).map((p) => `<span class="ld"><i>${esc(p.pos)}</i>${esc(p.short)}<b>${esc(p.score)}</b></span>`).join('');
+  return `<a class="g card ${g.state}" href="${gameUrl(g)}" data-key="${g.league}-${esc(g.id)}">
+    <span class="teams"><b class="ev">${esc(g.name)}</b>${g.boardName && g.boardName !== g.note ? `<small class="bn">${esc(g.boardName)} result</small>` : ''}${lead}</span>
+    <span class="side">${statusHtml(g)}${g.note ? `<span class="note">${esc(g.note)}</span>` : ''}${tagHtml(g, ctx.local)}</span></a>`;
+}
+
+// Cricket scores are long ("186/4 (18.2/20 ov)"), so they get their own line.
+function cricketRow(g, ctx) {
+  const team = (s) => `<span class="ck${outcome(g, s)}"><b class="nm">${esc(s.short)}</b><span>${esc(s.score)}</span></span>`;
+  return `<a class="g card ${g.state}" href="${gameUrl(g)}" data-key="${g.league}-${esc(g.id)}">
+    <span class="teams">${g.sides.map(team).join('')}</span>
+    <span class="side">${statusHtml(g)}<span class="note">${esc(g.leagueName)}</span>${tagHtml(g, ctx.local)}</span></a>`;
 }
 
 const group = (title, games, ctx, extra = '') => `<section class="grp">${title ? `<h3>${esc(title)}</h3>` : ''}<div class="rows">${games.map((g) => row(g, ctx)).join('')}</div>${extra}</section>`;
@@ -87,7 +116,8 @@ const group = (title, games, ctx, extra = '') => `<section class="grp">${title ?
 // Live, then upcoming, then final. `groups` splits a list of games under headings.
 export function sections(games, groupsOf, ctx, prefix) {
   const parts = [
-    ['live', 'Live', games.filter((g) => g.state === 'in')],
+    ['live', 'Live', games.filter((g) => g.state === 'in' && !g.paused)],
+    ['held', 'Play paused', games.filter((g) => g.state === 'in' && g.paused)], // overnight in golf and cricket
     ['next', 'Upcoming', games.filter((g) => g.state === 'pre')],
     ['done', 'Final', games.filter((g) => g.state === 'post' || g.state === 'off')],
   ];
@@ -150,12 +180,15 @@ function optionHtml(o) {
   </article>`;
 }
 
+const THINGS = { soccer: ['match', 'matches'], tennis: ['match', 'matches'], rugby: ['match', 'matches'], cricket: ['match', 'matches'], boxing: ['fight', 'fights'], mma: ['event', 'events'], golf: ['tournament', 'tournaments'], racing: ['race', 'races'] };
+const thing = (g, one) => (THINGS[g.sport] || ['game', 'games'])[one ? 0 : 1];
+
 export function watchSection(g, local) {
-  const { options, source, sometimes, hasLocal } = whereToWatch(g, local);
+  const { options, source, sometimes, what, hasLocal } = whereToWatch(g, local);
   const head = '<h2>Where to watch</h2>';
   if (source === 'none') {
-    return `<section class="watch">${head}<p class="nolist"><b>No US listing found</b> for this ${g.sport === 'soccer' ? 'match' : 'game'}.${
-      sometimes.length ? ` ${esc(sometimes.join(' and '))} ${sometimes.length > 1 ? 'show' : 'shows'} some ${esc(g.leagueName)} matches, so it’s worth a look there.` : ''}</p></section>`;
+    return `<section class="watch">${head}<p class="nolist"><b>No US listing found</b> for this ${thing(g, true)}.${
+      sometimes.length ? ` ${esc(new Intl.ListFormat('en').format(sometimes))} ${sometimes.length > 1 ? 'show' : 'shows'} some ${esc(what)} ${thing(g)}, so it’s worth a look there.` : ''}</p></section>`;
   }
   const list = (title, opts) => (opts.length ? `<h3>${title}</h3>${opts.map(optionHtml).join('')}` : '');
   let body, ask = '';
@@ -174,19 +207,24 @@ export function watchSection(g, local) {
       + list('May be on where you live', options.filter((o) => !o.works && o.maybe))
       + list('Other areas', options.filter((o) => !o.works && !o.maybe));
   }
-  return `<section class="watch">${head}${source === 'usual' ? `<p class="usual"><b>The feed has no listing for this one.</b> This is where ${esc(g.leagueName)} games are usually shown.</p>` : ''}${ask}${body}</section>`;
+  return `<section class="watch">${head}${source === 'usual' ? `<p class="usual"><b>The feed has no listing for this one.</b> This is where ${esc(g.leagueName)} ${thing(g)} are usually shown.</p>` : ''}${ask}${body}</section>`;
 }
 
 // ---------- game page ----------
 
 export function gamePage(g, details, ctx) {
-  const when = new Date(g.start).toLocaleString([], { weekday: 'long', month: 'long', day: 'numeric', ...(g.timeKnown ? { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' } : {}) });
-  const facts = [when + (g.timeKnown ? '' : ', time TBD'), g.venue, details?.attendance ? details.attendance.toLocaleString() + ' in attendance' : ''].filter(Boolean);
+  const when = g.end ? startText(g) : new Date(g.start).toLocaleString([], { weekday: 'long', month: 'long', day: 'numeric', ...(g.timeKnown ? { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' } : {}) }) + (g.timeKnown ? '' : ', time TBD');
+  const facts = [when, g.venue, details?.attendance ? details.attendance.toLocaleString() + ' in attendance' : ''].filter(Boolean);
   const top = `<div class="crumb"><button class="back" data-back>${ICONS.back} Back</button><span>${esc(g.leagueName)}${g.note ? ', ' + esc(g.note) : ''}</span></div>`;
+
+  if (g.kind === 'board') {
+    return `${top}<header class="hero card"><h1>${esc(g.name)}</h1><p class="hst ${g.state}${g.paused ? ' paused' : ''}">${esc(g.state === 'pre' ? (g.end ? startText(g) : `${dayName(g.day)}, ${startText(g)}`) : g.label)}</p></header>
+      <div class="cols"><div>${watchSection(g, ctx.local)}</div><div>${factsHtml(facts)}${sessionsHtml(g)}${boardHtml(g, ctx)}</div></div>`;
+  }
 
   if (g.kind === 'card') {
     return `${top}<header class="hero card"><h1>${esc(g.name)}</h1><p class="hst ${g.state}">${esc(g.state === 'pre' ? `${dayName(g.day)}, ${startText(g)}` : g.label)}</p></header>
-      <div class="cols"><div>${watchSection(g, ctx.local)}</div><div>${factsHtml(facts)}<section class="panel"><h2>Fight card</h2><ol class="bouts">${g.bouts.map(boutHtml).join('')}</ol></section></div></div>`;
+      <div class="cols"><div>${watchSection(g, ctx.local)}</div><div>${factsHtml(facts)}${g.bouts.length ? `<section class="panel"><h2>Fight card</h2><ol class="bouts">${g.bouts.map(boutHtml).join('')}</ol></section>` : `<p class="quiet">${g.from ? `Dates and places for this one come from ${esc(g.from)}. It has no fight card, live scores or results.` : 'The matches show here once the players are set.'}</p>`}</div></div>`;
   }
 
   const side = (s) => {
@@ -195,16 +233,29 @@ export function gamePage(g, details, ctx) {
     const fav = !!ctx.favs[s.key];
     return `<div class="hs${outcome(g, s)}" style="--tc:${c};--ti:${onDark ? '#fff' : '#0c1f1a'}">
       <button class="fav" data-fav="${esc(s.key)}" aria-pressed="${fav}" aria-label="${fav ? 'Remove' : 'Add'} ${esc(s.name)} ${fav ? 'from' : 'to'} my teams">${ICONS.star}</button>
-      ${s.logo ? `<img src="${esc(onDark ? s.logoDark || s.logo : s.logo)}" width="72" height="72" alt="">` : ''}
+      ${logoSrc(s, onDark) ? `<img src="${esc(logoSrc(s, onDark))}" width="72" height="72" alt="">` : ''}
       <b class="hn">${s.rank ? `<i class="rk">${s.rank}</i>` : ''}${esc(s.short)}</b><small>${esc(s.record)}</small></div>`;
   };
   const [a, b] = g.sides;
   const score = (s) => `<b class="hsc${outcome(g, s)}">${esc(s.score)}${s.shootout != null ? `<sup>${esc(s.shootout)}</sup>` : ''}</b>`;
   const mid = g.state === 'pre' || g.state === 'off'
     ? `<div class="mid ${g.state}"><p class="hst">${esc(g.state === 'pre' ? startText(g) : g.label)}</p><small>${esc(dayName(g.day))}</small></div>`
-    : `<div class="mid ${g.state}">${score(a)}${score(b)}<p class="hst">${esc(g.label)}</p></div>`;
+    : `<div class="mid ${g.state}${g.paused ? ' paused' : ''}${g.sport === 'cricket' ? ' long' : ''}">${score(a)}${score(b)}<p class="hst">${esc(g.label)}</p>${g.result ? `<small>${esc(g.result)}</small>` : ''}</div>`;
   return `${top}<header class="hero"><h1 class="vh">${esc(a.name)} and ${esc(b.name)}</h1>${side(a)}${mid}${side(b)}</header>
     <div class="cols"><div>${watchSection(g, ctx.local)}</div><div>${factsHtml(facts)}${linesHtml(g)}${detailsHtml(g, details)}</div></div>`;
+}
+
+// Each part of a race weekend, with its own start time.
+const sessionsHtml = (g) => (g.sessions.length ? `<section class="panel"><h2>Schedule</h2><ul class="sess">${g.sessions.map((s) => `<li class="${s.state}"><b>${esc(s.name)}</b><span>${esc(new Date(s.start).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</span><span>${esc(s.state === 'pre' ? '' : s.label)}</span></li>`).join('')}</ul></section>` : '');
+
+function boardHtml(g, ctx) {
+  if (!g.board.length) return `<p class="quiet">${g.sport === 'golf' ? 'The leaderboard shows here once play starts.' : 'Results show here once the cars are running.'}</p>`;
+  const key = 'board-' + g.id;
+  const open = ctx.expanded.has(key) || g.board.length <= 25;
+  const rounds = Math.max(...g.board.map((p) => p.lines.length));
+  const head = rounds ? `<thead><tr><td></td><td></td>${Array.from({ length: rounds }, (_, i) => `<th scope="col">R${i + 1}</th>`).join('')}<th scope="col">Total</th></tr></thead>` : '';
+  const title = g.sport === 'golf' ? 'Leaderboard' : `${g.boardName || 'Race'} ${g.state === 'in' ? 'order' : 'result'}`;
+  return `<section class="panel"><h2>${esc(title)}</h2><div class="scroll"><table class="board">${head}<tbody>${(open ? g.board : g.board.slice(0, 20)).map((p) => `<tr${p.winner ? ' class="win"' : ''}><td>${esc(p.pos)}</td><th scope="row">${p.logo ? `<img src="${esc(p.logo)}" width="20" height="20" alt="" loading="lazy">` : ''}${esc(p.name)}</th>${Array.from({ length: rounds }, (_, i) => `<td>${esc(p.lines[i] ?? '')}</td>`).join('')}${g.sport === 'golf' ? `<td><b>${esc(p.score)}</b></td>` : ''}</tr>`).join('')}</tbody></table></div>${open ? '' : `<button class="more" data-expand="${esc(key)}">Show all ${g.board.length}</button>`}</section>`;
 }
 
 const factsHtml = (facts) => `<ul class="facts">${facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>`;
@@ -217,14 +268,17 @@ function boutHtml(b) {
 
 function linesHtml(g) {
   const n = Math.max(...g.sides.map((s) => s.lines.length));
-  if (!n || g.sport === 'soccer' || g.state === 'pre') return '';
-  const reg = { basketball: g.league === 'cbbm' ? 2 : 4, football: 4, hockey: 3 }[g.sport] || n;
+  if (!n || ['soccer', 'cricket', 'tgl'].includes(g.sport) || g.state === 'pre') return '';
+  const reg = { basketball: g.league === 'cbbm' ? 2 : 4, football: 4, hockey: 3, lacrosse: 4, afl: 4 }[g.sport] || n;
+  const runs = g.sport === 'baseball';
   const head = Array.from({ length: n }, (_, i) => `<th scope="col">${i < reg ? i + 1 : 'OT' + (i - reg || '')}</th>`).join('');
-  return `<section class="panel"><h2>By period</h2><div class="scroll"><table class="lines"><thead><tr><td></td>${head}<th scope="col">T</th></tr></thead><tbody>${
-    g.sides.map((s) => `<tr><th scope="row">${esc(s.abbr || s.short)}</th>${Array.from({ length: n }, (_, i) => `<td>${esc(s.lines[i] ?? '')}</td>`).join('')}<td><b>${esc(s.score)}</b></td></tr>`).join('')}</tbody></table></div></section>`;
+  const title = { baseball: 'By inning', tennis: 'By set', volleyball: 'By set', football: 'By quarter', lacrosse: 'By quarter', afl: 'By quarter', rugby: 'By half' }[g.sport] || 'By period';
+  return `<section class="panel"><h2>${title}</h2><div class="scroll"><table class="lines"><thead><tr><td></td>${head}<th scope="col">${runs ? 'R</th><th scope="col">H</th><th scope="col">E' : { tennis: 'Sets', volleyball: 'Sets' }[g.sport] || 'T'}</th></tr></thead><tbody>${
+    g.sides.map((s) => `<tr><th scope="row">${esc(s.abbr || s.short)}</th>${Array.from({ length: n }, (_, i) => `<td>${esc(s.lines[i] ?? '')}</td>`).join('')}<td><b>${esc(s.score)}</b></td>${runs ? `<td>${esc(s.hits)}</td><td>${esc(s.errors)}</td>` : ''}</tr>`).join('')}</tbody></table></div></section>`;
 }
 
 function detailsHtml(g, d) {
+  if (['tennis', 'cricket', 'tgl'].includes(g.sport)) return '';
   if (d === undefined) return '<p class="quiet">Loading stats…</p>';
   if (!d) return '<p class="quiet">No stats for this game yet.</p>';
   const [a, b] = g.sides;
@@ -236,6 +290,27 @@ function detailsHtml(g, d) {
   const lead = d.leaders.length ? `<section class="panel"><h2>${d.started ? 'Leaders' : 'Season leaders'}</h2><table class="cmp">${head}<tbody>${
     d.leaders.map((l) => `<tr><td>${person(l.players[0])}</td><th scope="row">${esc(l.label)}</th><td>${person(l.players[1])}</td></tr>`).join('')}</tbody></table></section>` : '';
   return goals + stats + lead || '<p class="quiet">No stats for this game yet.</p>';
+}
+
+// ---------- search ----------
+
+export function searchPage(search, { teamHits, leagueHits, games, tabHits }, ctx) {
+  const rows = (list) => `<div class="rows">${list.map((g) => row(g, ctx)).join('')}</div>`;
+  // Rows elsewhere sit under a day; here the day has to be said.
+  const on = (day) => (day === today() ? 'Today' : dayName(day));
+  const team = (t) => `<section class="grp hit" data-key="t${esc(t.key)}"><h3>${logo(t, 26)}<span>${esc(t.name)}</span><small>${esc(t.sub)}${t.game ? ', ' + esc(on(t.game.day).toLowerCase() === 'today' ? 'today' : on(t.game.day)) : ''}</small>
+    <button data-fav="${esc(t.key)}" aria-pressed="${!!ctx.favs[t.key]}" aria-label="Favorite ${esc(t.name)}">${ICONS.star}</button></h3>${
+    t.game ? rows([t.game]) : `<p class="quiet">${t.next === undefined || t.next ? 'Looking for the next game…' : 'No upcoming game listed yet.'}</p>`}</section>`;
+  const league = (l) => `<section class="grp hit" data-key="l${esc(l.league + l.id)}"><h3>${logo(l, 26)}<span>${esc(l.name)}</span><small>${l.day ? esc(on(l.day)) : ''}</small></h3>${
+    l.games?.length ? rows(l.games) : `<p class="quiet">${l.day === undefined || (l.day && !l.games) ? 'Looking for the next games…' : 'No upcoming games listed yet.'}</p>`}</section>`;
+  const loose = games.map((g) => `<section class="grp hit" data-key="g${esc(g.id)}"><h3><span>${esc(g.leagueName)}</span><small>${esc(on(g.day))}</small></h3>${rows([g])}</section>`).join('');
+  const any = teamHits.length || leagueHits.length || games.length || tabHits.length;
+  return `<h1 class="ph">Search</h1>
+    <input class="find" type="search" id="find" placeholder="Team, league or fighter" aria-label="Team, league or fighter" autocomplete="off" enterkeyhint="search" value="${esc(search.q)}">
+    ${search.state === 'error' ? '<p class="notice" role="status"><b>Can’t reach search right now.</b> Games already loaded still show below.</p>' : ''}
+    ${tabHits.length ? `<p class="btns">${tabHits.map((t) => `<a class="btn" href="#/${t.id}">All ${esc(t.name)}</a>`).join('')}</p>` : ''}
+    <div class="hits">${loose}${teamHits.map(team).join('')}${leagueHits.map(league).join('')}</div>
+    ${any ? '' : search.state === 'idle' ? '<p class="quiet">Type a name to see its live or next game and where to watch it.</p>' : search.state === 'loading' || !search.settled ? '<p class="quiet">Searching…</p>' : `<p class="quiet">Nothing coming up for “${esc(search.q.trim())}”.</p>`}`;
 }
 
 // ---------- my teams ----------

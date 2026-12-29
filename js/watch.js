@@ -1,7 +1,7 @@
 // Turns a game's raw listings into "where to watch" options, and works out
 // which ones are right for this viewer from the teams they said are local.
 
-import { SERVICES, CHANNELS, TEAM_LOCAL, TEAM_PAGES, EXCLUSIVE, USUAL, USUAL_SOCCER } from './channels.js';
+import { SERVICES, CHANNELS, TEAM_LOCAL, TEAM_PAGES, EXCLUSIVE, USUAL, USUAL_SOCCER, USUAL_BY_NAME, NOT_US } from './channels.js';
 
 // Channel names the feed used that channels.js does not know yet.
 export const unknownNames = new Set(JSON.parse(localStorage.getItem('unknownChannels') || '[]'));
@@ -82,6 +82,9 @@ function makeOption(name, market, game, local, usual) {
     channel: ch.name, tag: ch.tag || ch.name, feedName: name, area, side: side?.homeAway, usual: !!usual, checked: ch.checked,
     note: ch.note || '', ways: waysFor(ch, game, side),
   };
+  // HBO Max has NASCAR's driver cameras, and the whole race only when TNT does.
+  if (ch.partial && !game.listings.some((l) => l.name === 'TNT')) opt.partial = true;
+  else if (ch.partial) Object.assign(opt, { channel: CHANNELS[name].name, note: '' });
   if (area === 'us') {
     opt.who = 'Anyone in the US';
     opt.works = true;
@@ -110,10 +113,10 @@ function makeOption(name, market, game, local, usual) {
   return opt;
 }
 
-// Returns { options, source, sometimes }. source: 'feed', 'usual' or 'none'.
+// Returns { options, source, sometimes, what }. source: 'feed', 'usual' or 'none'.
 // sometimes: services that show part of this competition, when nothing is listed.
 export function whereToWatch(game, local) {
-  const listings = [...game.listings];
+  const listings = game.listings.filter((l) => !NOT_US.includes(l.name));
   if (listings.some((l) => isTuesdayNba(game, l.name)) && !listings.some((l) => l.name === 'Peacock')) listings.push({ name: 'Peacock', market: 'national' });
   const options = listings.map((l) => makeOption(l.name, l.market, game, local));
   let source = 'feed';
@@ -136,8 +139,11 @@ export function whereToWatch(game, local) {
     }
   }
 
-  if (!game.listings.length) {
-    const usual = game.sport === 'soccer' ? USUAL_SOCCER[game.leagueName] : USUAL[game.league];
+  let what = game.leagueName;
+  if (!listings.length) {
+    const named = USUAL_BY_NAME.find((u) => (u.league === game.league || u.sport === game.sport) && u.match.test(`${game.name} ${game.note}`));
+    const usual = named || (game.sport === 'soccer' ? USUAL_SOCCER[game.leagueName] : USUAL[game.league]);
+    what = usual?.what || what;
     if (usual?.some) sometimes = usual.channels.map((name) => CHANNELS[name].name);
     else for (const name of usual?.channels || []) {
       if (!options.some((o) => o.feedName === name)) options.push({ ...makeOption(name, 'national', game, local, true), checked: usual.checked });
@@ -146,9 +152,9 @@ export function whereToWatch(game, local) {
   }
 
   // Best first: works for you, then may work, then national, local, packages.
-  const rank = (o) => (o.works ? 0 : o.maybe ? 10 : 20) + { us: 0, region: 1, zone: 1, local: 2, outside: 3 }[o.area] + (o.usual ? 5 : 0);
+  const rank = (o) => (o.works ? 0 : o.maybe ? 10 : 20) + { us: 0, region: 1, zone: 1, local: 2, outside: 3 }[o.area] + (o.usual ? 5 : 0) + (o.partial ? 6 : 0);
   options.sort((a, b) => rank(a) - rank(b));
-  return { options, source, sometimes, hasLocal: options.some((o) => o.area === 'local' || o.area === 'outside') };
+  return { options, source, sometimes, what, hasLocal: options.some((o) => o.area === 'local' || o.area === 'outside') };
 }
 
 // The short "on ESPN" tag for a score row.
@@ -156,7 +162,7 @@ export function shortTag(game, local) {
   const { options, source } = whereToWatch(game, local);
   if (source === 'none') return { text: '', more: 0 };
   // If they have local teams set, only name channels they can actually use.
-  const usable = options.filter((o) => (local.set || o.works === false ? o.works || o.maybe : true));
+  const usable = options.filter((o) => !o.partial).filter((o) => (local.set || o.works === false ? o.works || o.maybe : true));
   const list = usable.length ? usable : options;
   // It depends on where you live and we don't know yet, so say both.
   if (!local.set && list.some((o) => o.area === 'outside') && !list.some((o) => o.works)) {

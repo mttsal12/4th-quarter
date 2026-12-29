@@ -29,6 +29,11 @@ export const SERVICES = {
   sundayticket: { name: 'NFL Sunday Ticket on YouTube', mark: 'Sunday Ticket', url: 'https://tv.youtube.com/learn/nflsundayticket/', color: '#b80000', lastChecked: '2026-12-29' },
   leaguepass: { name: 'NBA League Pass', mark: 'League Pass', url: 'https://www.nba.com/league-pass-purchase', color: '#123c7c', lastChecked: '2026-12-29' },
   nbatv: { name: 'NBA TV', url: 'https://www.nba.com/watch/nba-tv', color: '#123c7c', lastChecked: '2026-12-29' },
+  mlbtv: { name: 'MLB.TV', url: 'https://www.mlb.com/live-stream-games', color: '#0a2a5e', lastChecked: '2026-12-29' },
+  wnbapass: { name: 'WNBA League Pass', mark: 'League Pass', url: 'https://www.wnba.com/leaguepass', color: '#a8400f', lastChecked: '2026-12-29' },
+  florugby: { name: 'FloRugby', url: 'https://www.florugby.com/', color: '#b01020', lastChecked: '2026-12-29' },
+  willow: { name: 'Willow', url: 'https://www.willow.tv/', color: '#0f5c3a', lastChecked: '2026-12-29' },
+  pwhltube: { name: 'PWHL on YouTube', mark: 'YouTube', url: 'https://www.youtube.com/@thepwhlofficial', color: '#b80000', lastChecked: '2026-12-29' },
   gotham: { name: 'MSG+ and YES on DAZN', mark: 'DAZN', url: 'https://gothamsports.com/', color: '#0c161c', lastChecked: '2026-12-29' },
 
   youtubetv: { name: 'YouTube TV', url: 'https://tv.youtube.com/welcome/', color: '#b80000', lastChecked: '2026-12-29' },
@@ -103,12 +108,25 @@ export const CHANNELS = {
   TNT: { name: 'TNT', streams: [{ service: 'hbomax', plan: 'HBO Max Standard or Premium' }], live: tv(STD, STD, '', STD, 'Orange or Blue plan'), checked: 'official', lastChecked: '2026-12-29' },
   TBS: { name: 'TBS', streams: [{ service: 'hbomax', plan: 'HBO Max Standard or Premium' }], live: tv(STD, STD, '', STD, 'Orange or Blue plan'), checked: 'official', lastChecked: '2026-12-29' },
   truTV: { name: 'truTV', streams: [{ service: 'hbomax', plan: 'HBO Max Standard or Premium' }], live: tv(STD, STD, '', STD, 'Blue plan'), checked: 'official', lastChecked: '2026-12-29' },
-  'HBO Max': { name: 'HBO Max', streams: [{ service: 'hbomax', plan: 'HBO Max Standard or Premium' }], live: {}, checked: 'official', lastChecked: '2026-12-29' },
+  'HBO Max': { name: 'HBO Max', streams: [{ service: 'hbomax', plan: 'HBO Max Standard or Premium' }], live: {}, byLeague: { nascar: { name: 'HBO Max driver cameras', tag: 'HBO Max', partial: true, note: 'In-car cameras only. The race itself is on the other channels here.' } }, checked: 'official', lastChecked: '2026-12-29' },
 
   // League channels
   'NFL Net': { name: 'NFL Network', streams: [{ service: 'espn', plan: 'ESPN Unlimited' }, { service: 'nflplus', plan: 'NFL+, phone and tablet only' }], live: tv(STD, STD, STD, STD, 'Blue plan'), checked: 'official', lastChecked: '2026-12-29' },
   'NBA TV': { name: 'NBA TV', streams: [{ service: 'nbatv', plan: 'NBA TV subscription' }], live: tv(STD, '', 'Elite plan or add-on', 'Choice plan or higher', 'Sports Extra add-on'), note: 'Can be blacked out near either team when a local channel has the game.', checked: 'reported', lastChecked: '2026-12-29' },
   'NBA League Pass': { name: 'NBA League Pass', tag: 'League Pass', area: 'outside', streams: [{ service: 'leaguepass', plan: 'League Pass subscription' }], live: {}, checked: 'official', lastChecked: '2026-12-29' },
+
+  'MLB.TV': { name: 'MLB.TV', area: 'outside', streams: [{ service: 'mlbtv', plan: 'MLB.TV subscription' }], live: {}, checked: 'feed', lastChecked: '2026-12-29' },
+  'MLB Net': { name: 'MLB Network', site: 'https://www.mlb.com/network', streams: [], live: tv('', STD, 'Elite plan', 'Choice plan or higher', 'Sports Extra add-on'), checked: 'reported', lastChecked: '2026-12-29' },
+  'WNBA League Pass': { name: 'WNBA League Pass', tag: 'League Pass', area: 'outside', streams: [{ service: 'wnbapass', plan: 'WNBA League Pass subscription' }], live: {}, checked: 'official', lastChecked: '2026-12-29' },
+  'Tennis Channel': { name: 'Tennis Channel', site: 'https://www.tennischannel.com/', streams: [], live: tv('Sports Plus add-on', 'Sports add-on', 'Elite plan', 'Choice plan or higher', 'Sports Extra add-on'), checked: 'reported', lastChecked: '2026-12-29' },
+  'NBA App': { name: 'NBA app', area: 'us', site: 'https://gleague.nba.com/', streams: [], live: {}, checked: 'feed', lastChecked: '2026-12-29' },
+  'FOX Business Network': { name: 'FOX Business', streams: [{ service: 'foxone', plan: 'FOX One subscription' }], live: {}, checked: 'feed', lastChecked: '2026-12-29' },
+  // The PWHL's own page lists its games as "YouTube & thepwhl.com" in the US.
+  'PWHL YouTube': { name: 'PWHL on YouTube', streams: [{ service: 'pwhltube', plan: 'Free' }], site: 'https://www.thepwhl.com/en/where-to-watch', live: {}, note: 'Some games are on local TV near the teams too. The PWHL’s watch page lists them.', checked: 'official', lastChecked: '2026-12-29' },
+  FloRugby: { name: 'FloRugby', streams: [{ service: 'florugby', plan: 'FloSports subscription' }], live: {}, checked: 'official', lastChecked: '2026-12-29' },
+  Willow: { name: 'Willow', streams: [{ service: 'willow', plan: 'Willow subscription' }], live: {}, checked: 'official', lastChecked: '2026-12-29' },
+  WatchAFL: { name: 'WatchAFL on DAZN', tag: 'DAZN', streams: [{ service: 'dazn', plan: 'WatchAFL plan' }], live: {}, checked: 'reported', lastChecked: '2026-12-29' },
+  DAZN: { name: 'DAZN', streams: [{ service: 'dazn', plan: 'DAZN subscription' }], live: {}, checked: 'reported', lastChecked: '2026-12-29' },
 
   // Streaming only
   Peacock: { name: 'Peacock', streams: [{ service: 'peacock', plan: 'Peacock Premium or Premium Plus' }], live: {}, checked: 'reported', lastChecked: '2026-12-29' },
@@ -180,6 +198,50 @@ export const CHANNELS = {
   'BN+': { name: 'Blue Note+', local: true, streams: [], checked: 'official', lastChecked: '2026-12-29' },
   'Blues App': { name: 'Blues app', local: true, streams: [], checked: 'feed', lastChecked: '2026-12-29' },
   ABTV: { name: 'Angels Broadcast Television', local: true, streams: [], checked: 'official', lastChecked: '2026-12-29' },
+  'Mariners.TV': { name: 'Mariners.TV', local: true, site: 'https://www.mlb.com/mariners/tv', siteName: 'Mariners.TV', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Padres.TV': { name: 'Padres.TV', local: true, site: 'https://www.mlb.com/padres/tv', siteName: 'Padres.TV', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Twins.TV': { name: 'Twins.TV', local: true, site: 'https://www.mlb.com/twins/tv', siteName: 'Twins.TV', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Tigers.TV': { name: 'Tigers.TV', local: true, site: 'https://www.mlb.com/tigers/tv', siteName: 'Tigers.TV', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Rockies.TV': { name: 'Rockies.TV', local: true, site: 'https://www.mlb.com/rockies/tv', siteName: 'Rockies.TV', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Cardinals.TV': { name: 'Cardinals.TV', local: true, site: 'https://www.mlb.com/cardinals/tv', siteName: 'Cardinals.TV', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Nationals.TV': { name: 'Nationals.TV', local: true, site: 'https://www.mlb.com/nationals/tv', siteName: 'Nationals.TV', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Royals.TV': { name: 'Royals.TV', local: true, site: 'https://www.mlb.com/royals/tv', siteName: 'Royals.TV', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Reds.TV': { name: 'Reds.TV', local: true, site: 'https://www.mlb.com/reds/tv', siteName: 'Reds.TV', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'CLEGuardians.TV': { name: 'Guardians.TV', local: true, site: 'https://www.mlb.com/guardians/tv', siteName: 'Guardians.TV', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Marlins.TV': { name: 'Marlins.TV', local: true, site: 'https://www.mlb.com/marlins/tv', siteName: 'Marlins.TV', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Rays.TV': { name: 'Rays.TV', local: true, site: 'https://www.mlb.com/rays/tv', siteName: 'Rays.TV', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Angels.TV': { name: 'Angels.TV', local: true, site: 'https://www.mlb.com/angels/tv', siteName: 'Angels.TV', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Brewers.TV': { name: 'Brewers.TV', local: true, site: 'https://www.mlb.com/brewers/tv', siteName: 'Brewers.TV', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'DBACKS.TV': { name: 'Dbacks.TV', local: true, site: 'https://www.mlb.com/dbacks/tv', siteName: 'Dbacks.TV', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  BravesVision: { name: 'BravesVision', local: true, site: 'https://www.mlb.com/braves/tv', siteName: 'BravesVision', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  YES: { name: 'YES Network', local: true, cable: true, streams: [{ service: 'gotham', plan: 'YES on DAZN plan' }], checked: 'official', lastChecked: '2026-12-29' },
+  SNY: { name: 'SNY', local: true, cable: true, site: 'https://www.sny.tv/', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  MASN: { name: 'MASN', local: true, cable: true, site: 'https://www.masnsports.com/', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Marquee Sports Net': { name: 'Marquee Sports Network', local: true, cable: true, site: 'https://www.marqueesportsnetwork.com/', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'SportsNet LA': { name: 'SportsNet LA', local: true, cable: true, site: 'https://spectrumsportsnet.com/', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Rangers Sports Network': { name: 'Rangers Sports Network', local: true, cable: true, streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Prime Video-Seattle': { name: 'Prime Video', local: true, streams: [{ service: 'prime', plan: 'Amazon Prime' }], checked: 'feed', lastChecked: '2026-12-29' },
+  'Merc+': { name: 'Mercury+', local: true, streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Victory+ ATL': { name: 'Victory+', local: true, streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Liberty Live': { name: 'Liberty Live', local: true, streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Atlanta News First': { name: 'Atlanta News First', local: true, antenna: true, streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'NBC Sports BO': { name: 'NBC Sports Boston', local: true, cable: true, site: 'https://www.nbcsportsboston.com/', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'NBC Sports BA +': { name: 'NBC Sports Bay Area Plus', local: true, cable: true, site: 'https://www.nbcsportsbayarea.com/', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Spectrum Sports Net': { name: 'Spectrum SportsNet', local: true, cable: true, site: 'https://spectrumsportsnet.com/', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'DAZN (MSG)': { name: 'MSG+ on DAZN', local: true, streams: [{ service: 'gotham', plan: 'MSG+ on DAZN plan' }], checked: 'feed', lastChecked: '2026-12-29' },
+  'Monumental+': { name: 'Monumental+', local: true, site: 'https://www.monumentalsportsnetwork.com/', siteName: 'Monumental+', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'NCHCHockey.com': { name: 'NCHC.tv', area: 'us', site: 'https://nchchockey.com/', siteName: 'NCHC website', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Cozi TV': { name: 'Cozi TV', local: true, antenna: true, streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'MY9 Sports': { name: 'My9', local: true, antenna: true, streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Fox 10+': { name: 'Fox 10 Plus', local: true, antenna: true, streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Twin Cities CW': { name: 'Twin Cities CW', local: true, antenna: true, streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Rock Entertainment Sports Network': { name: 'Rock Entertainment Sports Network', local: true, antenna: true, streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  Roku: { name: 'The Roku Channel', site: 'https://therokuchannel.roku.com/', siteName: 'The Roku Channel', streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  TV32: { name: 'TV32', local: true, antenna: true, streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  MSGSN2: { name: 'MSG Sportsnet 2', local: true, cable: true, streams: [{ service: 'gotham', plan: 'MSG+ on DAZN plan' }], checked: 'feed', lastChecked: '2026-12-29' },
+  'Peachtree Sports Network': { name: 'Peachtree Sports Network', local: true, streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Midco Sports Net': { name: 'Midco Sports', local: true, cable: true, streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  'Midco Sports Plus': { name: 'Midco Sports Plus', local: true, streams: [], checked: 'feed', lastChecked: '2026-12-29' },
   ABC32: { name: 'ABC 32', local: true, antenna: true, streams: [], checked: 'feed', lastChecked: '2026-12-29' },
   'Fox 11 Plus': { name: 'FOX 11 Plus', local: true, antenna: true, streams: [], checked: 'feed', lastChecked: '2026-12-29' },
 };
@@ -224,6 +286,9 @@ export const TEAM_PAGES = {
   },
 };
 
+// Channels the feed marks as US but that only show in Canada or Mexico.
+export const NOT_US = ['Sportsnet', 'TSN', 'TVA', 'RDS', 'TV Azteca', 'NBATV Canada'];
+
 // National broadcasts that replace the local ones, so a missing local channel
 // is expected and not worth a "Usually on".
 export const EXCLUSIVE = { nba: ['ABC', 'ESPN', 'NBC', 'Peacock', 'Prime Video'], nhl: ['ABC', 'ESPN', 'TNT', 'truTV'] };
@@ -231,13 +296,45 @@ export const EXCLUSIVE = { nba: ['ABC', 'ESPN', 'NBC', 'Peacock', 'Prime Video']
 // ---------- the usual home, when the feed lists nothing at all ----------
 // Soccer is keyed by the competition name the feed uses. `some: true` means the
 // service shows only part of that competition, so a match with no listing may
-// not be on it at all.
+// not be on it at all. `what` words that hint when the league's name won't do.
 
 export const USUAL = {
   nba: { channels: ['NBA League Pass'], checked: 'official', lastChecked: '2026-12-29' },
   nhl: { channels: ['ESPN+'], checked: 'official', lastChecked: '2026-12-29' },
   ufc: { channels: ['Paramount+'], checked: 'official', lastChecked: '2026-12-29' },
+  mlb: { channels: ['MLB.TV'], checked: 'feed', lastChecked: '2026-12-29' },
+  wnba: { some: true, channels: ['ION', 'Peacock', 'Prime Video'], checked: 'official', lastChecked: '2026-12-29' }, // 2026 deal
+  pga: { some: true, channels: ['Golf Chnl', 'CBS', 'NBC', 'ESPN+'], checked: 'reported', lastChecked: '2026-12-29' },
+  lpga: { some: true, channels: ['Golf Chnl'], checked: 'reported', lastChecked: '2026-12-29' }, // 2027 not announced
+  tgl: { channels: ['ESPN'], checked: 'reported', lastChecked: '2026-12-29' },
+  atp: { some: true, what: 'tour', channels: ['Tennis Channel'], checked: 'reported', lastChecked: '2026-12-29' },
+  wta: { some: true, what: 'tour', channels: ['Tennis Channel'], checked: 'reported', lastChecked: '2026-12-29' },
+  f1: { channels: ['Apple TV'], checked: 'official', lastChecked: '2026-12-29' },
+  nascar: { some: true, channels: ['Fox', 'FS1', 'Prime Video', 'TNT', 'USA Net', 'NBC'], checked: 'reported', lastChecked: '2026-12-29' },
+  indycar: { channels: ['Fox'], checked: 'reported', lastChecked: '2026-12-29' },
+  boxing: { some: true, what: 'boxing', channels: ['DAZN'], checked: 'reported', lastChecked: '2026-12-29' },
+  pwhl: { channels: ['PWHL YouTube'], checked: 'official', lastChecked: '2026-12-29' },
+  nll: { channels: ['FloSports'], checked: 'official', lastChecked: '2026-12-29' }, // nll.com: "every game all season long"
+  pll: { some: true, channels: ['ESPN+'], checked: 'feed', lastChecked: '2026-12-29' },
+  gleague: { some: true, channels: ['ESPN+'], checked: 'feed', lastChecked: '2026-12-29' },
+  chockey: { some: true, channels: ['ESPN+', 'B1G+'], checked: 'feed', lastChecked: '2026-12-29' },
+  volleyw: { some: true, channels: ['ESPN+'], checked: 'feed', lastChecked: '2026-12-29' },
+  volleym: { some: true, channels: ['ESPN+', 'B1G+'], checked: 'feed', lastChecked: '2026-12-29' },
+  cbase: { some: true, channels: ['ESPN+'], checked: 'feed', lastChecked: '2026-12-29' },
+  softball: { some: true, channels: ['ESPN+'], checked: 'feed', lastChecked: '2026-12-29' },
+  ufl: { some: true, channels: ['Fox', 'ESPN'], checked: 'feed', lastChecked: '2026-12-29' },
+  cricket: { some: true, what: 'international', channels: ['Willow'], checked: 'official', lastChecked: '2026-12-29' },
+  afl: { channels: ['WatchAFL'], checked: 'reported', lastChecked: '2026-12-29' },
 };
+
+// Usual homes for one event or competition, by a word in its name.
+export const USUAL_BY_NAME = [
+  { league: 'boxing', match: /Zuffa/, channels: ['Paramount+'], checked: 'reported', lastChecked: '2026-12-29' },
+  { sport: 'tennis', match: /Australian Open|Wimbledon/, channels: ['ESPN', 'ESPN+'], checked: 'reported', lastChecked: '2026-12-29' },
+  { sport: 'tennis', match: /^US Open/, channels: ['ESPN', 'ESPN+'], checked: 'official', lastChecked: '2026-12-29' },
+  { sport: 'tennis', match: /Roland Garros|French Open/, channels: ['TNT', 'HBO Max'], checked: 'reported', lastChecked: '2026-12-29' },
+  { sport: 'rugby', match: /Gallagher|United Rugby|Top 14/, channels: ['FloRugby'], checked: 'official', lastChecked: '2026-12-29' },
+];
 
 export const USUAL_SOCCER = {
   'English Premier League': { channels: ['Peacock', 'USA Net', 'NBC'], checked: 'official', lastChecked: '2026-12-29' },
