@@ -44,7 +44,7 @@ def main():
     now = datetime.now(timezone.utc)
     span = lambda a, b: f'{a:%Y-%m-%dT%H:%M:%SZ},{b:%Y-%m-%dT%H:%M:%SZ}'
     found = (get('past', **{'range[begin_at]': span(now - timedelta(hours=48), now), 'sort': '-begin_at'})
-             + get('running') + get('upcoming', **{'range[begin_at]': span(now, now + timedelta(days=8)), 'sort': 'begin_at'}))
+             + get('running') + get('upcoming', **{'range[begin_at]': span(now - timedelta(hours=12), now + timedelta(days=8)), 'sort': 'begin_at'}))
     matches = {m['id']: trim(m) for m in found if m['tournament'].get('tier') in TIERS and len(m['opponents']) == 2}
     with open(sys.argv[1], 'w', encoding='utf-8') as f:
         json.dump({'updated': f'{now:%Y-%m-%dT%H:%M:%SZ}', 'matches': list(matches.values())}, f, ensure_ascii=False, separators=(',', ':'))

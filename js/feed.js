@@ -143,10 +143,10 @@ export async function findNextDay(leagueKey, day, hint) {
 // Most leagues publish the list of days that have games.
 function nextCalendarDay(info, day) {
   if (!info?.calendarIsWhitelist) return null;
-  // Golf, racing and fighting list whole events; football lists weeks, which don't help.
+  // Golf, racing and fighting list whole events; football lists weeks and the off-season, which don't help.
   const days = info.calendarType === 'day'
     ? info.calendar.map((d) => String(d).slice(0, 10).replaceAll('-', ''))
-    : (info.calendar || []).filter((c) => c.startDate && !c.entries).map((c) => easternDay(new Date(c.startDate)));
+    : (info.calendar || []).filter((c) => c.startDate && c.event).map((c) => easternDay(new Date(c.startDate)));
   return days.filter((d) => d > day).sort()[0] || null;
 }
 
@@ -417,8 +417,9 @@ function venueText(v) {
 
 // Cricket has no single scoreboard, but this list has every match worldwide.
 async function loadCricket(leagueKey, day) {
-  const data = await getJson(WEB + 'v2/scoreboard/header?sport=cricket&dates=' + day);
-  const games = (data.sports?.[0]?.leagues || []).flatMap((l) => (l.events || []).map((ev) => {
+  // Its days run on another clock, so an evening match here can be in tomorrow's list.
+  const lists = await Promise.all([day, addDays(day, 1)].map((d) => getJson(WEB + 'v2/scoreboard/header?sport=cricket&dates=' + d)));
+  const read = (data) => (data.sports?.[0]?.leagues || []).flatMap((l) => (l.events || []).map((ev) => {
     const type = ev.fullStatus?.type || {};
     const state = type.state || ev.status || 'pre';
     const g = {
@@ -434,7 +435,11 @@ async function loadCricket(leagueKey, day) {
     if (g.sides[0]?.homeAway === 'away') g.sides.reverse();
     return g.sides.length === 2 ? g : null;
   })).filter(Boolean);
-  return { games, next: null };
+  const [own, after] = lists.map(read);
+  const startDay = (g) => easternDay(new Date(g.start));
+  // A match of several days stays on the page while it is being played.
+  const games = [...own.filter((g) => startDay(g) === day || (startDay(g) < day && (g.state === 'in' || startDay(g) < addDays(day, -1)))), ...after.filter((g) => startDay(g) === day)];
+  return { games: [...new Map(games.map((g) => [g.id, g])).values()], next: null };
 }
 
 // ---------- esports, from PandaScore ----------
@@ -445,7 +450,10 @@ const ESPORTS_FILE = 'https://raw.githubusercontent.com/mttsal12/wheres-it-on/da
 
 let esports = { at: 0 };
 async function esportsMatches() {
-  if (Date.now() - esports.at > 60e3) esports = { at: Date.now(), list: getJson(ESPORTS_FILE).then((d) => d.matches.map(toEsports)) };
+  if (Date.now() - esports.at > 60e3) esports = { at: Date.now(), list: getJson(ESPORTS_FILE).then((d) => {
+    if (Date.now() - Date.parse(d.updated) > 3600e3) throw new Error('esports file is old'); // the GitHub job stopped
+    return d.matches.map(toEsports);
+  }) };
   try { return await esports.list; } catch (err) { esports = { at: 0 }; throw err; }
 }
 
@@ -471,7 +479,7 @@ async function loadEsports(leagueKey, day) {
 // ---------- boxing and small MMA shows, from TheSportsDB ----------
 
 // These are listings only: a name, a date, a place and sometimes a start time.
-const WRESTLING = /WWE|AEW|NXT|ROH|TNA|NJPW|Wrestl/i;
+const WRESTLING = /WWE|AEW|GCW|NXT|ROH|TNA|NJPW|Wrestl/i;
 
 // The free key allows 30 calls a minute, so keep each answer for 10 minutes.
 const fightDays = new Map();
@@ -622,5 +630,13 @@ export async function nextSoccerDay(slug) {
   const from = today();
   const days = (data) => (data.events || []).map((ev) => easternDay(new Date(ev.date))).filter((d) => d >= from).sort()[0];
   const data = await getJson(`${SITE}soccer/${slug}/scoreboard`);
-  return days(data) || nextCalendarDay(data.leagues?.[0], addDays(from, -1));
+  const soon = days(data) || nextCalendarDay(data.leagues?.[0], addDays(from, -1));
+  if (soon) return soon;
+  // A long break, such as between Champions League rounds: look month by month.
+  for (let i = 0; i < 4; i++) {
+    const month = new Date(Date.UTC(+from.slice(0, 4), +from.slice(4, 6) - 1 + i, 1)).toISOString().slice(0, 7).replace('-', '');
+    const found = days(await getJson(`${SITE}soccer/${slug}/scoreboard?dates=${month}`));
+    if (found) return found;
+  }
+  return null;
 }

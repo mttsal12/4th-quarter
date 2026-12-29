@@ -30,7 +30,8 @@ export function dayName(day) {
 // A golf tournament has dates, not a start time.
 function startText(g) {
   if (!g.end) return g.timeKnown ? time(g.start) : 'Time TBD';
-  const d = (iso) => new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  // The feed gives these as midnight Eastern, which is the day before further west.
+  const d = (iso) => new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric', timeZone: 'America/New_York' });
   return d(g.start) + ' to ' + d(g.end);
 }
 
@@ -224,7 +225,7 @@ const THINGS = { soccer: ['match', 'matches'], esports: ['match', 'matches'], te
 const thing = (g, one) => (THINGS[g.sport] || ['game', 'games'])[one ? 0 : 1];
 
 export function watchSection(g, local) {
-  const { options, source, sometimes, what, hasLocal } = whereToWatch(g, local);
+  const { options, source, sometimes, what, hasLocal, known } = whereToWatch(g, local);
   const head = '<h2>Where to watch</h2>';
   if (source === 'none') {
     return `<section class="watch">${head}<p class="nolist"><b>No US listing found</b> for this ${thing(g, true)}.${
@@ -232,16 +233,17 @@ export function watchSection(g, local) {
   }
   const list = (title, opts) => (opts.length ? `<h3>${title}</h3>${opts.map(optionHtml).join('')}` : '');
   let body, ask = '';
-  if (!local.set) {
+  if (!known) {
+    const not = esc(g.sides.map((s) => s.key).join(' '));
     const teams = g.sides.filter((s) => s.place);
     if (hasLocal && teams.length) {
       ask = `<div class="ask"><p><b>Which one works for you?</b> Local games stream in different places. Do you live near either team?</p><div class="btns">${
-        teams.map((s) => `<button data-local="${esc(s.key)}">${esc(s.place)} area</button>`).join('')}<button data-local="">Neither</button></div></div>`;
+        teams.map((s) => `<button data-local="${esc(s.key)}" data-not="${not}">${esc(s.place)} area</button>`).join('')}<button data-local="" data-not="${not}">Neither</button></div></div>`;
     }
     body = list(options.every((o) => o.area === 'us') ? 'Works for anyone in the US' : options.every((o) => o.works) ? 'Works for you' : 'All the ways to watch', options);
   } else {
-    const names = Object.values(local.teams).map((t) => t.name);
-    ask = hasLocal ? `<p class="basis">${names.length ? 'Based on your local teams: ' + esc(names.join(', ')) + '.' : 'Based on having no local teams.'} <a href="#/teams">Change</a></p>` : '';
+    const names = Object.entries(local.teams).filter(([k]) => k.startsWith(g.league + ':')).map(([, t]) => t.name);
+    ask = hasLocal ? `<p class="basis">${names.length ? 'Based on your local teams: ' + esc(names.join(', ')) + '.' : 'You said you don’t live near either team.'} <a href="#/teams">Change</a></p>` : '';
     body = (options.some((o) => o.works || o.maybe) ? '' : '<p class="nolist"><b>Nothing listed for your area.</b> These are the listings for everyone else.</p>')
       + list('Works for you', options.filter((o) => o.works))
       + list('May be on where you live', options.filter((o) => !o.works && o.maybe))
@@ -253,7 +255,7 @@ export function watchSection(g, local) {
 // ---------- game page ----------
 
 export function gamePage(g, details, ctx) {
-  const when = g.end ? startText(g) : new Date(g.start).toLocaleString([], { weekday: 'long', month: 'long', day: 'numeric', ...(g.timeKnown ? { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' } : {}) }) + (g.timeKnown ? '' : ', time TBD');
+  const when = g.end ? startText(g) : (g.timeKnown ? new Date(g.start) : dayDate(g.day)).toLocaleString([], { weekday: 'long', month: 'long', day: 'numeric', ...(g.timeKnown ? { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' } : {}) }) + (g.timeKnown ? '' : ', time TBD');
   const facts = [when, g.venue, details?.attendance ? details.attendance.toLocaleString() + ' in attendance' : ''].filter(Boolean);
   const top = `<div class="crumb"><button class="back" data-back>${ICONS.back} Back</button><span>${esc(g.leagueName)}${g.note ? ', ' + esc(g.note) : ''}</span></div>`;
 
@@ -341,17 +343,17 @@ export function searchPage(search, { teamHits, leagueHits, games, tabHits }, ctx
   const on = (day) => (day === today() ? 'Today' : dayName(day));
   const team = (t) => `<section class="grp hit" data-key="t${esc(t.key)}"><h3>${logo(t, 26)}<span>${esc(t.name)}</span><small>${esc(t.sub)}${t.game ? ', ' + esc(on(t.game.day).toLowerCase() === 'today' ? 'today' : on(t.game.day)) : ''}</small>
     <button data-fav="${esc(t.key)}" aria-pressed="${!!ctx.favs[t.key]}" aria-label="Favorite ${esc(t.name)}">${ICONS.star}</button></h3>${
-    t.game ? rows([t.game]) : `<p class="quiet">${t.next === undefined || t.next ? 'Looking for the next game…' : 'No upcoming game listed yet.'}</p>`}</section>`;
+    t.game ? rows([t.game]) : `<p class="quiet">${t.looking ? 'Looking for the next game…' : 'No upcoming game listed yet.'}</p>`}</section>`;
   const league = (l) => `<section class="grp hit" data-key="l${esc(l.league + l.id)}"><h3>${logo(l, 26)}<span>${esc(l.name)}</span><small>${l.day ? esc(on(l.day)) : ''}</small></h3>${
-    l.games?.length ? rows(l.games) : `<p class="quiet">${l.day === undefined || (l.day && !l.games) ? 'Looking for the next games…' : 'No upcoming games listed yet.'}</p>`}</section>`;
+    l.games?.length ? rows(l.games) : `<p class="quiet">${(l.day === undefined && !search.settled) || (l.day && !l.games) ? 'Looking for the next games…' : 'No upcoming games listed yet.'}</p>`}</section>`;
   const loose = games.map((g) => `<section class="grp hit" data-key="g${esc(g.id)}"><h3><span>${esc(g.leagueName)}</span><small>${esc(on(g.day))}</small></h3>${rows([g])}</section>`).join('');
   const any = teamHits.length || leagueHits.length || games.length || tabHits.length;
   return `<h1 class="ph">Search</h1>
-    <input class="find" type="search" id="find" placeholder="Team, league or fighter" aria-label="Team, league or fighter" autocomplete="off" enterkeyhint="search" value="${esc(search.q)}">
+    <input class="find" type="search" id="find" data-key="find" placeholder="Team, league or fighter" aria-label="Team, league or fighter" autocomplete="off" enterkeyhint="search" value="${esc(search.q)}">
     ${search.state === 'error' ? '<p class="notice" role="status"><b>Can’t reach search right now.</b> Games already loaded still show below.</p>' : ''}
     ${tabHits.length ? `<p class="btns">${tabHits.map((t) => `<a class="btn" href="#/${t.id}">All ${esc(t.name)}</a>`).join('')}</p>` : ''}
     <div class="hits">${loose}${teamHits.map(team).join('')}${leagueHits.map(league).join('')}</div>
-    ${any ? '' : search.state === 'idle' ? '<p class="quiet">Type a name to see its live or next game and where to watch it.</p>' : search.state === 'loading' || !search.settled ? '<p class="quiet">Searching…</p>' : `<p class="quiet">Nothing coming up for “${esc(search.q.trim())}”.</p>`}`;
+    ${any ? '' : search.state === 'idle' ? '<p class="quiet">Type a name to see its live or next game and where to watch it.</p>' : search.state === 'error' ? '' : search.state === 'loading' || !search.settled ? '<p class="quiet">Searching…</p>' : `<p class="quiet">Nothing coming up for “${esc(search.q.trim())}”.</p>`}`;
 }
 
 // ---------- my teams ----------
@@ -374,7 +376,7 @@ export function teamsPage(teams, ctx, unknown) {
   const { theme, fx } = document.documentElement.dataset;
   return `<h1 class="ph">My teams</h1>
     <p class="lead"><b>Local</b> teams are the ones whose area you live in. Their games stream in different places near home, so this decides what “Works for you” shows. <b>Favorite</b> teams go to the top of Home. Both stay on this device.</p>
-    <input class="find" type="search" id="teamFind" placeholder="Find a team" aria-label="Find a team" value="${esc(ctx.teamQuery)}">
+    <input class="find" type="search" id="teamFind" data-key="teamFind" placeholder="Find a team" aria-label="Find a team" value="${esc(ctx.teamQuery)}">
     ${others.length && !q ? `<section class="grp"><h3>Other favorites</h3><ul class="picks">${others.map(([k, t]) => `<li data-key="${esc(k)}">${logo(t, 26)}<span>${esc(t.name)}</span><button data-fav="${esc(k)}" aria-pressed="true">${ICONS.star}<i>Favorite</i></button></li>`).join('')}</ul></section>` : ''}
     ${groups || '<p class="quiet">No team by that name here. For college teams and soccer clubs, use <a href="#/search">Search</a> and tap the star.</p>'}
     <section class="grp"><h3>Lights</h3>${pick('data-theme-set', theme, [['dark', 'Neon night'], ['light', 'Daylight']])}</section>

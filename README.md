@@ -5,6 +5,7 @@ Every game, every score, and where to watch it. Plain HTML, CSS and JavaScript: 
 - `js/feed.js`: every call to the score feed.
 - `js/channels.js`: which service has which channel. This goes out of date. Each entry has a `lastChecked` date; fix the entry, then update its date.
 - `js/watch.js`: turns a game's listings into "works for you" and "other areas".
+- `js/fx.js`: the cursor, button and score effects. The Calm switch in My teams turns them off.
 - `js/teams.js`: the teams in the local-team picker.
 - `sw.js`: lets the app open with no signal.
 - `scripts/esports.py`: run by GitHub every 15 minutes to fetch esports, with the key kept as a repository secret. `ESPORTS_ON` in `js/feed.js` turns the tab on.

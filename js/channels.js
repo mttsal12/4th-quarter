@@ -37,6 +37,7 @@ export const SERVICES = {
   gotham: { name: 'MSG+ and YES on DAZN', mark: 'DAZN', url: 'https://gothamsports.com/', color: '#0c161c', lastChecked: '2026-12-29' },
 
   youtubetv: { name: 'YouTube TV', url: 'https://tv.youtube.com/welcome/', color: '#b80000', lastChecked: '2026-12-29' },
+  hulusub: { name: 'Hulu', url: 'https://www.hulu.com/', color: '#0a7a4c', lastChecked: '2026-12-29' },
   hulu: { name: 'Hulu + Live TV', mark: 'Hulu', url: 'https://www.hulu.com/live-tv', color: '#0a7a4c', lastChecked: '2026-12-29' },
   fubo: { name: 'Fubo', url: 'https://www.fubo.tv/welcome', color: '#b5380b', lastChecked: '2026-12-29' },
   directv: { name: 'DirecTV', url: 'https://www.directv.com/', color: '#0f5fa8', lastChecked: '2026-12-29' },
@@ -90,6 +91,7 @@ export const CHANNELS = {
   'SECN+': { name: 'SEC Network+', streams: [{ service: 'espn', plan: 'ESPN Unlimited' }], live: {}, checked: 'official', lastChecked: '2026-12-29' },
   'ACC Network': { name: 'ACC Network', streams: [{ service: 'espn', plan: 'ESPN Unlimited' }], live: tv(STD, STD, STD, STD, 'Orange plan with Sports Extra'), checked: 'official', lastChecked: '2026-12-29' },
   ACCNX: { name: 'ACC Network Extra', streams: [{ service: 'espn', plan: 'ESPN Unlimited' }], live: {}, checked: 'official', lastChecked: '2026-12-29' },
+  Hulu: { name: 'Hulu', streams: [{ service: 'hulusub', plan: 'Hulu subscription' }], live: {}, checked: 'feed', lastChecked: '2026-12-29' },
   'Disney+': { name: 'Disney+', streams: [{ service: 'disney', plan: 'Disney+ subscription' }], live: {}, checked: 'feed', lastChecked: '2026-12-29' },
 
   // FOX, CBS and NBC cable channels, and Versant's
@@ -99,7 +101,7 @@ export const CHANNELS = {
   BTN: { name: 'Big Ten Network', streams: [{ service: 'foxone', plan: 'FOX One subscription' }], live: tv(STD, STD, STD, STD, 'Blue plan with Sports Extra'), checked: 'official', lastChecked: '2026-12-29' },
   'B1G+': { name: 'B1G+', streams: [{ service: 'b1g', plan: 'B1G+ subscription' }], live: {}, checked: 'official', lastChecked: '2026-12-29' },
   CBSSN: { name: 'CBS Sports Network', site: 'https://www.cbssports.com/watch/cbs-sports-network', streams: [], live: tv(STD, STD, STD, 'Ultimate plan or higher', ''), checked: 'official', lastChecked: '2026-12-29' },
-  NBCSN: { name: 'NBCSN', streams: [], live: tv(STD, '', STD, '', ''), checked: 'official', lastChecked: '2026-12-29' },
+  NBCSN: { name: 'NBCSN', streams: [{ service: 'peacock', plan: 'Peacock Premium or Premium Plus' }], live: tv(STD, '', STD, '', ''), checked: 'official', lastChecked: '2026-12-29' },
   'USA Net': { name: 'USA Network', site: 'https://www.usanetwork.com/', streams: [], live: tv(STD, STD, '', STD, 'Blue plan'), checked: 'official', lastChecked: '2026-12-29' },
   CNBC: { name: 'CNBC', site: 'https://www.cnbc.com/live-tv/', streams: [], live: tv(STD, STD, '', STD, 'Blue plan with News Extra'), checked: 'official', lastChecked: '2026-12-29' },
   'Golf Chnl': { name: 'Golf Channel', site: 'https://www.golfchannel.com/', streams: [], live: tv(STD, STD, '', 'Choice plan or higher', ''), checked: 'official', lastChecked: '2026-12-29' },
@@ -116,6 +118,7 @@ export const CHANNELS = {
   'NBA League Pass': { name: 'NBA League Pass', tag: 'League Pass', area: 'outside', streams: [{ service: 'leaguepass', plan: 'League Pass subscription' }], live: {}, checked: 'official', lastChecked: '2026-12-29' },
 
   'MLB.TV': { name: 'MLB.TV', area: 'outside', streams: [{ service: 'mlbtv', plan: 'MLB.TV subscription' }], live: {}, checked: 'feed', lastChecked: '2026-12-29' },
+  'NHL Net': { name: 'NHL Network', area: 'outside', cable: true, site: 'https://www.nhl.com/nhl-network/', streams: [], live: tv('', '', 'Elite plan or add-on', 'Ultimate plan or higher', 'Sports Extra add-on'), checked: 'reported', lastChecked: '2026-12-29' },
   'MLB Net': { name: 'MLB Network', site: 'https://www.mlb.com/network', streams: [], live: tv('', STD, 'Elite plan', 'Choice plan or higher', 'Sports Extra add-on'), checked: 'reported', lastChecked: '2026-12-29' },
   'WNBA League Pass': { name: 'WNBA League Pass', tag: 'League Pass', area: 'outside', streams: [{ service: 'wnbapass', plan: 'WNBA League Pass subscription' }], live: {}, checked: 'official', lastChecked: '2026-12-29' },
   'Tennis Channel': { name: 'Tennis Channel', site: 'https://www.tennischannel.com/', streams: [], live: tv('Sports Plus add-on', 'Sports add-on', 'Elite plan', 'Choice plan or higher', 'Sports Extra add-on'), checked: 'reported', lastChecked: '2026-12-29' },
@@ -241,7 +244,9 @@ export const CHANNELS = {
   MSGSN2: { name: 'MSG Sportsnet 2', local: true, cable: true, streams: [{ service: 'gotham', plan: 'MSG+ on DAZN plan' }], checked: 'feed', lastChecked: '2026-12-29' },
   'Peachtree Sports Network': { name: 'Peachtree Sports Network', local: true, streams: [], checked: 'feed', lastChecked: '2026-12-29' },
   'Midco Sports Net': { name: 'Midco Sports', local: true, cable: true, streams: [], checked: 'feed', lastChecked: '2026-12-29' },
-  'Midco Sports Plus': { name: 'Midco Sports Plus', local: true, streams: [], checked: 'feed', lastChecked: '2026-12-29' },
+  // Anyone can subscribe: thesummitleague.org says so and sells it on this site.
+  'Midco Sports Plus': { name: 'Midco Sports Plus', area: 'us', site: 'https://www.midcosportsplus.com/', siteName: 'Midco Sports Plus', streams: [], checked: 'official', lastChecked: '2026-12-29' },
+  'Summit League Network': { name: 'Summit League Network', area: 'us', site: 'https://www.midcosportsplus.com/', siteName: 'Midco Sports Plus', streams: [], checked: 'official', lastChecked: '2026-12-29' },
   ABC32: { name: 'ABC 32', local: true, antenna: true, streams: [], checked: 'feed', lastChecked: '2026-12-29' },
   'Fox 11 Plus': { name: 'FOX 11 Plus', local: true, antenna: true, streams: [], checked: 'feed', lastChecked: '2026-12-29' },
 };
@@ -253,10 +258,10 @@ export const CHANNELS = {
 export const TEAM_LOCAL = {
   lastChecked: '2026-12-29',
   nba: {
-    ATL: ['Prime Video (Local)'], BOS: ['NBC Sports Bos'], BKN: ['DAZN (YES)'], CHA: ['DAZN CHA'], CHI: ['CHSN'], CLE: ['DAZN CLE'],
-    DAL: ['MavsTV'], DEN: ['Altitude Sports'], DET: ['DAZN DET'], GS: ['NBC Sports BA'], HOU: ['Space City Home Network'], IND: ['DAZN IND'],
-    LAC: ['ClipperVision'], LAL: ['Spectrum Sports Net', 'Spectrum Sports Net +'], MEM: ['DAZN MEM'], MIL: ['Bucks App', 'MyMi'], MIN: ['DAZN MIN'],
-    NO: ['Pelicans.com', 'GCSEN'], NY: ['MSG'], OKC: ['Thunder App'], ORL: ['DAZN ORL'], PHI: ['NBC Sports Phil'],
+    ATL: ['Prime Video (Local)', 'WANF'], BOS: ['NBC Sports Bos'], BKN: ['DAZN (YES)'], CHA: ['DAZN CHA', 'WAXN'], CHI: ['CHSN'], CLE: ['DAZN CLE'],
+    DAL: ['MavsTV'], DEN: ['Altitude Sports'], DET: ['DAZN DET', 'WMYD'], GS: ['NBC Sports BA'], HOU: ['Space City Home Network'], IND: ['DAZN IND'],
+    LAC: ['ClipperVision'], LAL: ['Spectrum Sports Net', 'Spectrum Sports Net +'], MEM: ['DAZN MEM'], MIA: ['WPLG'], MIL: ['Bucks App', 'MyMi'], MIN: ['DAZN MIN'],
+    NO: ['Pelicans.com', 'GCSEN'], NY: ['MSG'], OKC: ['Thunder App'], ORL: ['DAZN ORL', 'WRDQ'], PHI: ['NBC Sports Phil'],
     PHX: ['Suns Live', "Arizona's Family 3TV"], POR: ['BlazerVision', 'KUNP 16'], SAC: ['NBC Sports CA'], SA: ['DAZN SAS'], UTAH: ['Jazz+'], WSH: ['MNMT'],
   },
   nhl: {
@@ -291,7 +296,7 @@ export const NOT_US = ['Sportsnet', 'TSN', 'TVA', 'RDS', 'TV Azteca', 'NBATV Can
 
 // National broadcasts that replace the local ones, so a missing local channel
 // is expected and not worth a "Usually on".
-export const EXCLUSIVE = { nba: ['ABC', 'ESPN', 'NBC', 'Peacock', 'Prime Video'], nhl: ['ABC', 'ESPN', 'TNT', 'truTV'] };
+export const EXCLUSIVE = { nba: ['ABC', 'ESPN', 'NBC', 'NBCSN', 'Peacock', 'Prime Video'], nhl: ['ABC', 'ESPN', 'TNT', 'truTV', 'Hulu', 'Disney+'] };
 
 // ---------- the usual home, when the feed lists nothing at all ----------
 // Soccer is keyed by the competition name the feed uses. `some: true` means the

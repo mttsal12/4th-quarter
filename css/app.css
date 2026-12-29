@@ -118,6 +118,7 @@ body::before {
   .mark { width: 34px; height: 34px; }
   #brandName { font-size: clamp(18px, 5.9vw, 28px); }
 }
+@media (max-width: 374px) { .g .rec { display: none; } }
 @media (max-width: 350px) { .tools a span { position: absolute; clip-path: inset(50%); } }
 
 .tabs {
@@ -253,7 +254,7 @@ h2 { font: 400 26px/1.15 var(--sign); --tube: var(--cyan); color: color-mix(in s
 
 .wh { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin-top: 14px; }
 .wh .ph, .wh .quiet { margin: 0; }
-.wh .btn { margin-left: auto; }
+.wh .btn { margin-left: auto; white-space: nowrap; }
 .wall { display: grid; gap: 14px; margin-top: 14px; }
 body[data-page='wall'] main { max-width: none; }
 :fullscreen :is(.top, .tabs, .foot) { display: none; }

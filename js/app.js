@@ -13,7 +13,7 @@ const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(k
 const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage full or off: the app still works */ } };
 
 const ctx = {
-  local: read('local', { set: false, teams: {} }), // set: true once they've answered, even with no teams
+  local: { teams: {}, not: {}, ...read('local', {}) }, // not: teams they said they don't live near
   favs: read('favs', {}),
   expanded: new Set(),
   teamQuery: '',
@@ -118,7 +118,7 @@ async function lookAhead(league, day, hint) {
   try {
     nextDays.set(key, await findNextDay(league, day, hint));
   } catch {
-    nextDays.delete(key);
+    setTimeout(() => { nextDays.delete(key); queueRender(); }, FAST);
     return;
   }
   tick();
@@ -163,7 +163,7 @@ async function runSearch(word) {
     update();
   }).catch(() => {});
   let found;
-  try { found = await searchNames(word); } catch { mine.state = 'error'; return update(); }
+  try { found = await searchNames(word); } catch { mine.state = 'error'; mine.settled = true; return update(); }
   if (ctx.search !== mine) return;
   mine.teams = found.teams;
   mine.leagues = found.leagues;
@@ -175,6 +175,7 @@ async function runSearch(word) {
       const next = await nextGameOf(t);
       t.next = next;
       if (next) show(next.day, t.league);
+      if (next && t.league === 'cfb') show(next.day, 'fcs'); // the search doesn't say which division
     }),
     ...mine.leagues.map(async (l) => {
       l.day = l.league === 'soccer' ? await nextSoccerDay(l.slug) : await nextLeagueDay(l.league);
@@ -201,16 +202,20 @@ const open = (g) => g.state === 'in' || g.state === 'pre';
 // Live first, then soonest.
 const soonest = (a, b) => (b.state === 'in') - (a.state === 'in') || a.start.localeCompare(b.start);
 
+const searchKey = (t) => `${t.league === 'soccer' ? 'soccer' : LEAGUES[t.league].path.split('/')[1]}:${t.id}`;
+
 function drawSearch() {
   const { q, teams, leagues, fights = [] } = ctx.search;
   const word = q.trim().toLowerCase();
   const loaded = [...store.values()].flatMap((s) => s.games || []);
   const used = new Set();
   const teamHits = teams.map((t) => {
-    const key = `${t.league === 'soccer' ? 'soccer' : LEAGUES[t.league].path.split('/')[1]}:${t.id}`;
-    const game = loaded.filter((g) => g.league === t.league && g.day >= today() && open(g) && (g.id === t.next?.id || g.sides.some((s) => s.key === key))).sort(soonest)[0];
+    const key = searchKey(t);
+    const sources = t.league === 'cfb' ? ['cfb', 'fcs'] : [t.league];
+    const game = loaded.filter((g) => sources.includes(g.league) && g.day >= today() && open(g) && (g.id === t.next?.id || g.sides.some((s) => s.key === key))).sort(soonest)[0];
     if (game) used.add(game.id);
-    return { ...t, key, game };
+    const looking = t.next ? sources.some((l) => { const s = slot(l, t.next.day); return !s.games && !s.error; }) : t.next === undefined && !ctx.search.settled;
+    return { ...t, key, game, looking };
   });
   const leagueHits = leagues.map((l) => ({ ...l, games: l.day ? slot(l.league, l.day).games?.filter((g) => open(g) && (l.league !== 'soccer' || g.leagueId === l.id)).sort(soonest).slice(0, 4) : [] }));
   leagueHits.forEach((l) => l.games?.forEach((g) => used.add(g.id)));
@@ -370,6 +375,9 @@ function patch(el, html) {
 
 function morph(from, to) {
   const want = [...to.childNodes];
+  // Drop what is gone first, so the rows that stay don't have to move and lose focus.
+  const stays = new Set(want.map((w) => w.dataset?.key).filter(Boolean));
+  for (const n of [...from.children]) if (n.dataset?.key && !stays.has(n.dataset.key)) n.remove();
   const keyed = new Map([...from.children].filter((n) => n.dataset?.key).map((n) => [n.dataset.key, n]));
   want.forEach((w, i) => {
     let have = from.childNodes[i];
@@ -397,22 +405,28 @@ const allTeams = new Map(TEAMS.flatMap(({ league, list }) => list.map((t) => [`$
 
 function teamInfo(key) {
   if (allTeams.has(key)) return allTeams.get(key);
-  const s = [...store.values()].flatMap((x) => x.games || []).flatMap((g) => g.sides || []).find((x) => x.key === key);
+  const s = [...store.values()].flatMap((x) => x.games || []).flatMap((g) => g.sides || []).find((x) => x.key === key)
+    || ctx.search.teams.find((t) => searchKey(t) === key);
   return s && { name: s.name, short: s.short, abbr: s.abbr, logo: s.logo, logoDark: s.logoDark };
 }
 
 function toggle(map, key) {
   if (map[key]) delete map[key];
-  else map[key] = teamInfo(key);
+  else if (teamInfo(key)) map[key] = teamInfo(key);
 }
 
 document.addEventListener('click', (e) => {
+  if (e.target.closest('.skip')) { e.preventDefault(); $('main').focus(); return; } // not a page of its own
   const b = e.target.closest('button');
   if (!b) return;
   const d = b.dataset;
   if ('fav' in d) { toggle(ctx.favs, d.fav); write('favs', ctx.favs); }
-  else if ('toglocal' in d) { toggle(ctx.local.teams, d.toglocal); ctx.local.set = true; write('local', ctx.local); }
-  else if ('local' in d) { if (d.local) ctx.local.teams[d.local] = teamInfo(d.local); ctx.local.set = true; write('local', ctx.local); }
+  else if ('toglocal' in d) { toggle(ctx.local.teams, d.toglocal); delete ctx.local.not[d.toglocal]; write('local', ctx.local); }
+  else if ('local' in d) {
+    if (d.local) ctx.local.teams[d.local] = teamInfo(d.local);
+    for (const k of d.not.split(' ')) if (k !== d.local) ctx.local.not[k] = 1;
+    write('local', ctx.local);
+  }
   else if ('expand' in d) ctx.expanded.add(d.expand);
   else if ('back' in d) { if (history.length > 1) history.back(); else location.hash = '#/'; return; }
   else if ('themeSet' in d) keep('theme', d.themeSet);
@@ -487,7 +501,9 @@ setInterval(tick, 5000);
 navigator.serviceWorker?.register('sw.js').catch(() => { /* private windows refuse it: the app still works */ });
 
 // Scores from before yesterday are no use offline.
-for (const k of Object.keys(localStorage)) if (k.startsWith('last:') && k.split('|')[1] < addDays(today(), -1)) localStorage.removeItem(k);
+try {
+  for (const k of Object.keys(localStorage)) if (k.startsWith('last:') && k.split('|')[1] < addDays(today(), -1)) localStorage.removeItem(k);
+} catch { /* storage off */ }
 
 fetch('manifest.webmanifest').then((r) => r.json()).then(({ name, short_name: short }) => {
   $('brandName').textContent = name;
