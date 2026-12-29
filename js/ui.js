@@ -1,0 +1,267 @@
+// Templates. Each function takes data and returns HTML text; app.js puts it on
+// the page. Everything that came from a feed goes through esc().
+
+import { TABS, LEAGUES, addDays, today } from './feed.js';
+import { whereToWatch, shortTag } from './watch.js';
+
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const icon = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+export const ICONS = {
+  star: icon('<path d="M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1.100 5.900L12 16.800l-5.300 2.900 1.100-5.900L3.500 9.700l5.900-.8z"/>'),
+  pin: icon('<path d="M12 21s-6.500-6-6.500-11a6.500 6.500 0 0 1 13 0c0 5-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.300"/>'),
+  back: icon('<path d="M15 5l-7 7 7 7"/>'),
+};
+
+const dark = () => document.documentElement.dataset.theme === 'dark';
+
+// ---------- dates and times, in the viewer's own zone ----------
+
+export const time = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const dayDate = (day) => new Date(+day.slice(0, 4), +day.slice(4, 6) - 1, +day.slice(6, 8));
+export function dayName(day) {
+  const n = { [addDays(today(), -1)]: 'Yesterday', [today()]: 'Today', [addDays(today(), 1)]: 'Tomorrow' }[day];
+  return n || dayDate(day).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+}
+const startText = (g) => (g.timeKnown ? time(g.start) : 'Time TBD');
+
+export const gameUrl = (g) => `#/game/${g.league}/${encodeURIComponent(g.id)}/${g.day}`;
+
+// ---------- small pieces ----------
+
+const luminance = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+// A team color that still shows against the page: black vanishes on dark, white on light.
+function barColor(s) {
+  const bad = (c) => !c || (dark() ? luminance(c) < 0.03 : luminance(c) > 0.8);
+  return !bad(s.color) ? s.color : !bad(s.altColor) ? s.altColor : 'var(--muted)';
+}
+
+function logo(s, size, onDark = dark()) {
+  const src = onDark ? s.logoDark || s.logo : s.logo;
+  return src
+    ? `<img class="logo" src="${esc(src)}" width="${size}" height="${size}" alt="" loading="lazy" decoding="async">`
+    : `<span class="logo none" style="width:${size}px;height:${size}px">${esc((s.abbr || s.short || '?').slice(0, 1))}</span>`;
+}
+
+const outcome = (g, s) => (g.state !== 'post' ? '' : s.winner ? ' win' : g.sides.some((x) => x.winner) ? ' lose' : '');
+
+function tagHtml(g, local) {
+  const t = shortTag(g, local);
+  if (!t.text) return '';
+  const [lead, ...rest] = t.text.split(' ');
+  return `<span class="on">${lead} <b>${esc(rest.join(' '))}</b>${t.more ? ` <i>+${t.more}</i>` : ''}</span>`;
+}
+
+function statusHtml(g) {
+  if (g.state === 'in') return `<span class="st live">${esc(g.label)}</span>`;
+  if (g.state === 'pre') return `<span class="st time">${esc(startText(g))}</span>`;
+  return `<span class="st">${esc(g.label)}</span>`;
+}
+
+// ---------- score rows ----------
+
+export function row(g, ctx) {
+  if (g.kind === 'card') return cardRow(g, ctx);
+  const wide = g.sport === 'basketball' ? ' wide' : '';
+  const team = (s) => `<span class="t${outcome(g, s)}">${logo(s, 26)}<span class="nm">${s.rank ? `<i class="rk">${s.rank}</i>` : ''}${esc(s.short)}</span><span class="rec">${esc(s.record)}</span>${
+    s.score !== '' ? `<b class="sc${wide}">${esc(s.score)}${s.shootout != null ? `<sup>${esc(s.shootout)}</sup>` : ''}</b>` : ''}</span>`;
+  const [a, b] = g.sides;
+  return `<a class="g ${g.state}" href="${gameUrl(g)}" data-key="${g.league}-${esc(g.id)}" style="--a:${barColor(a)};--b:${barColor(b)}">
+    <span class="teams">${team(a)}${team(b)}</span>
+    <span class="side">${statusHtml(g)}${g.note && g.state === 'pre' ? `<span class="note">${esc(g.note)}</span>` : ''}${tagHtml(g, ctx.local)}</span></a>`;
+}
+
+function cardRow(g, ctx) {
+  const main = g.bouts.slice(0, 3).map((b) => `<span class="bt">${esc(b.sides[0]?.short)} vs. ${esc(b.sides[1]?.short)}</span>`).join('');
+  return `<a class="g card ${g.state}" href="${gameUrl(g)}" data-key="${g.league}-${esc(g.id)}">
+    <span class="teams"><b class="ev">${esc(g.name)}</b>${main}</span>
+    <span class="side">${statusHtml(g)}${tagHtml(g, ctx.local)}</span></a>`;
+}
+
+const group = (title, games, ctx, extra = '') => `<section class="grp">${title ? `<h3>${esc(title)}</h3>` : ''}<div class="rows">${games.map((g) => row(g, ctx)).join('')}</div>${extra}</section>`;
+
+// Live, then upcoming, then final. `groups` splits a list of games under headings.
+export function sections(games, groupsOf, ctx, prefix) {
+  const parts = [
+    ['live', 'Live', games.filter((g) => g.state === 'in')],
+    ['next', 'Upcoming', games.filter((g) => g.state === 'pre')],
+    ['done', 'Final', games.filter((g) => g.state === 'post' || g.state === 'off')],
+  ];
+  return parts.filter(([, , list]) => list.length).map(([id, title, list]) => {
+    const body = groupsOf(list).map(({ name, games: all, cap }) => {
+      const key = `${prefix}-${id}-${name}`;
+      const open = !cap || all.length <= cap + 2 || ctx.expanded.has(key);
+      const shown = open ? all : ctx.top(all, cap);
+      const more = open ? '' : `<button class="more" data-expand="${esc(key)}">Show all ${all.length} ${esc(name)} games</button>`;
+      return group(name, shown, ctx, more);
+    }).join('');
+    return `<section class="block ${id}"><h2>${title} <span>${list.length}</span></h2>${body}</section>`;
+  }).join('');
+}
+
+// ---------- page furniture ----------
+
+export function strip(games) {
+  return games.map((g) => {
+    const cell = (s) => `<span class="${outcome(g, s).trim()}">${logo(s, 16, true)}<i>${esc(s.abbr || s.short)}</i><b>${esc(s.score)}</b></span>`;
+    return `<a class="cell ${g.state}" href="${gameUrl(g)}" data-key="s-${g.league}-${esc(g.id)}"><small>${esc(g.state === 'pre' ? startText(g) : g.label)}</small>${g.sides.map(cell).join('')}</a>`;
+  }).join('');
+}
+
+export const tabs = (current) => TABS.map((t) => `<a href="#/${t.id === 'home' ? '' : t.id}"${t.id === current ? ' aria-current="page"' : ''}>${esc(t.name)}</a>`).join('');
+
+export function dayPicker(tab, day) {
+  const now = today();
+  const base = day < addDays(now, -1) || day > addDays(now, 6) ? addDays(day, -1) : addDays(now, -1);
+  const days = Array.from({ length: 8 }, (_, i) => addDays(base, i));
+  if (!days.includes(now)) days.unshift(now);
+  const href = (d) => `#/${tab === 'home' ? (d === now ? '' : 'home') : tab}${d === now ? '' : '/' + d}`;
+  return `<nav class="days" aria-label="Day">${days.map((d) => {
+    const dt = dayDate(d);
+    const top = d === now ? 'Today' : dt.toLocaleDateString([], { weekday: 'short' });
+    return `<a href="${href(d)}"${d === day ? ' aria-current="date"' : ''} data-key="d${d}"><b>${top}</b><span>${dt.toLocaleDateString([], { month: 'short', day: 'numeric' })}</span></a>`;
+  }).join('')}</nav>`;
+}
+
+export const loading = () => `<div class="rows skeleton" aria-label="Loading games">${'<div class="g"></div>'.repeat(6)}</div>`;
+
+// ---------- where to watch ----------
+
+function wayHtml(w) {
+  const mark = `<span class="bug" style="--c:${w.color || 'var(--board)'}">${esc(w.mark || w.name)}</span>`;
+  const text = `<span class="wt"><b>${esc(w.name)}</b><small>${esc(w.kind)}${w.plan ? `: ${esc(w.plan)}` : ''}</small></span>`;
+  return w.url
+    ? `<li><a class="way" href="${esc(w.url)}" target="_blank" rel="noopener noreferrer">${mark}${text}<span class="go">Open</span></a></li>`
+    : `<li><span class="way flat">${mark}${text}</span></li>`;
+}
+
+const CHECKED = { reported: 'Plan details are from news guides, not confirmed on an official page.', feed: 'Listed by the score feed. We have not checked it elsewhere.', unknown: 'We don’t have details for this channel yet.' };
+
+function optionHtml(o) {
+  return `<article class="opt ${o.area}">
+    <header><h4>${esc(o.channel)}</h4><span class="who">${o.usual ? 'Usually on. ' : ''}${esc(o.who)}</span></header>
+    ${o.note ? `<p class="onote">${esc(o.note)}</p>` : ''}
+    ${o.ways.length ? `<ul class="ways">${o.ways.map(wayHtml).join('')}</ul>` : ''}
+    ${CHECKED[o.checked] ? `<p class="src">${CHECKED[o.checked]}</p>` : ''}
+  </article>`;
+}
+
+export function watchSection(g, local) {
+  const { options, source, sometimes, hasLocal } = whereToWatch(g, local);
+  const head = '<h2>Where to watch</h2>';
+  if (source === 'none') {
+    return `<section class="watch">${head}<p class="nolist"><b>No US listing found</b> for this ${g.sport === 'soccer' ? 'match' : 'game'}.${
+      sometimes.length ? ` ${esc(sometimes.join(' and '))} ${sometimes.length > 1 ? 'show' : 'shows'} some ${esc(g.leagueName)} matches, so it’s worth a look there.` : ''}</p></section>`;
+  }
+  const list = (title, opts) => (opts.length ? `<h3>${title}</h3>${opts.map(optionHtml).join('')}` : '');
+  let body, ask = '';
+  if (!local.set) {
+    const teams = g.sides.filter((s) => s.place);
+    if (hasLocal && teams.length) {
+      ask = `<div class="ask"><p><b>Which one works for you?</b> Local games stream in different places. Do you live near either team?</p><div class="btns">${
+        teams.map((s) => `<button data-local="${esc(s.key)}">${esc(s.place)} area</button>`).join('')}<button data-local="">Neither</button></div></div>`;
+    }
+    body = list(options.every((o) => o.area === 'us') ? 'Works for anyone in the US' : options.every((o) => o.works) ? 'Works for you' : 'All the ways to watch', options);
+  } else {
+    const names = Object.values(local.teams).map((t) => t.name);
+    ask = hasLocal ? `<p class="basis">${names.length ? 'Based on your local teams: ' + esc(names.join(', ')) + '.' : 'Based on having no local teams.'} <a href="#/teams">Change</a></p>` : '';
+    body = (options.some((o) => o.works || o.maybe) ? '' : '<p class="nolist"><b>Nothing listed for your area.</b> These are the listings for everyone else.</p>')
+      + list('Works for you', options.filter((o) => o.works))
+      + list('May be on where you live', options.filter((o) => !o.works && o.maybe))
+      + list('Other areas', options.filter((o) => !o.works && !o.maybe));
+  }
+  return `<section class="watch">${head}${source === 'usual' ? `<p class="usual"><b>The feed has no listing for this one.</b> This is where ${esc(g.leagueName)} games are usually shown.</p>` : ''}${ask}${body}</section>`;
+}
+
+// ---------- game page ----------
+
+export function gamePage(g, details, ctx) {
+  const when = new Date(g.start).toLocaleString([], { weekday: 'long', month: 'long', day: 'numeric', ...(g.timeKnown ? { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' } : {}) });
+  const facts = [when + (g.timeKnown ? '' : ', time TBD'), g.venue, details?.attendance ? details.attendance.toLocaleString() + ' in attendance' : ''].filter(Boolean);
+  const top = `<div class="crumb"><button class="back" data-back>${ICONS.back} Back</button><span>${esc(g.leagueName)}${g.note ? ', ' + esc(g.note) : ''}</span></div>`;
+
+  if (g.kind === 'card') {
+    return `${top}<header class="hero card"><h1>${esc(g.name)}</h1><p class="hst ${g.state}">${esc(g.state === 'pre' ? `${dayName(g.day)}, ${startText(g)}` : g.label)}</p></header>
+      <div class="cols"><div>${watchSection(g, ctx.local)}</div><div>${factsHtml(facts)}<section class="panel"><h2>Fight card</h2><ol class="bouts">${g.bouts.map(boutHtml).join('')}</ol></section></div></div>`;
+  }
+
+  const side = (s) => {
+    const c = s.color || '#33443f';
+    const onDark = luminance(c) < 0.4;
+    const fav = !!ctx.favs[s.key];
+    return `<div class="hs${outcome(g, s)}" style="--tc:${c};--ti:${onDark ? '#fff' : '#0c1f1a'}">
+      <button class="fav" data-fav="${esc(s.key)}" aria-pressed="${fav}" aria-label="${fav ? 'Remove' : 'Add'} ${esc(s.name)} ${fav ? 'from' : 'to'} my teams">${ICONS.star}</button>
+      ${s.logo ? `<img src="${esc(onDark ? s.logoDark || s.logo : s.logo)}" width="72" height="72" alt="">` : ''}
+      <b class="hn">${s.rank ? `<i class="rk">${s.rank}</i>` : ''}${esc(s.short)}</b><small>${esc(s.record)}</small></div>`;
+  };
+  const [a, b] = g.sides;
+  const score = (s) => `<b class="hsc${outcome(g, s)}">${esc(s.score)}${s.shootout != null ? `<sup>${esc(s.shootout)}</sup>` : ''}</b>`;
+  const mid = g.state === 'pre' || g.state === 'off'
+    ? `<div class="mid ${g.state}"><p class="hst">${esc(g.state === 'pre' ? startText(g) : g.label)}</p><small>${esc(dayName(g.day))}</small></div>`
+    : `<div class="mid ${g.state}">${score(a)}${score(b)}<p class="hst">${esc(g.label)}</p></div>`;
+  return `${top}<header class="hero"><h1 class="vh">${esc(a.name)} and ${esc(b.name)}</h1>${side(a)}${mid}${side(b)}</header>
+    <div class="cols"><div>${watchSection(g, ctx.local)}</div><div>${factsHtml(facts)}${linesHtml(g)}${detailsHtml(g, details)}</div></div>`;
+}
+
+const factsHtml = (facts) => `<ul class="facts">${facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>`;
+
+function boutHtml(b) {
+  const f = (s) => `<span class="f${s?.winner ? ' win' : b.state === 'post' ? ' lose' : ''}">${s?.logo ? `<img src="${esc(s.logo)}" width="20" height="20" alt="">` : ''}<b>${esc(s?.name)}</b><small>${esc(s?.record)}</small></span>`;
+  const st = b.state === 'in' ? `<em class="st live">${esc(b.label)}</em>` : b.state === 'post' ? esc(b.result || b.detail || 'Final') : '';
+  return `<li><small class="wc">${esc(b.weight)}${st ? ' ' + st : ''}</small>${f(b.sides[0])}${f(b.sides[1])}</li>`;
+}
+
+function linesHtml(g) {
+  const n = Math.max(...g.sides.map((s) => s.lines.length));
+  if (!n || g.sport === 'soccer' || g.state === 'pre') return '';
+  const reg = { basketball: g.league === 'cbbm' ? 2 : 4, football: 4, hockey: 3 }[g.sport] || n;
+  const head = Array.from({ length: n }, (_, i) => `<th scope="col">${i < reg ? i + 1 : 'OT' + (i - reg || '')}</th>`).join('');
+  return `<section class="panel"><h2>By period</h2><div class="scroll"><table class="lines"><thead><tr><td></td>${head}<th scope="col">T</th></tr></thead><tbody>${
+    g.sides.map((s) => `<tr><th scope="row">${esc(s.abbr || s.short)}</th>${Array.from({ length: n }, (_, i) => `<td>${esc(s.lines[i] ?? '')}</td>`).join('')}<td><b>${esc(s.score)}</b></td></tr>`).join('')}</tbody></table></div></section>`;
+}
+
+function detailsHtml(g, d) {
+  if (d === undefined) return '<p class="quiet">Loading stats…</p>';
+  if (!d) return '<p class="quiet">No stats for this game yet.</p>';
+  const [a, b] = g.sides;
+  const goals = d.goals.length ? `<section class="panel"><h2>Scoring</h2><ul class="goals">${d.goals.map((e) => `<li><b>${esc(e.clock)}</b> ${esc(e.who)} <small>${esc(g.sides[e.side]?.short || '')}${/penalty|own/i.test(e.kind) ? ', ' + esc(e.kind.toLowerCase()) : ''}</small></li>`).join('')}</ul></section>` : '';
+  const head = `<thead><tr><th scope="col">${esc(a.abbr || a.short)}</th><td></td><th scope="col">${esc(b.abbr || b.short)}</th></tr></thead>`;
+  const stats = d.stats.length ? `<section class="panel"><h2>${d.started ? 'Team stats' : 'This season'}</h2><table class="cmp">${head}<tbody>${
+    d.stats.map((s) => `<tr><td>${esc(s.values[0])}</td><th scope="row">${esc(s.label)}</th><td>${esc(s.values[1])}</td></tr>`).join('')}</tbody></table></section>` : '';
+  const person = (p) => (p ? `<b>${esc(p.name)}</b><br>${esc(p.value)}` : '');
+  const lead = d.leaders.length ? `<section class="panel"><h2>${d.started ? 'Leaders' : 'Season leaders'}</h2><table class="cmp">${head}<tbody>${
+    d.leaders.map((l) => `<tr><td>${person(l.players[0])}</td><th scope="row">${esc(l.label)}</th><td>${person(l.players[1])}</td></tr>`).join('')}</tbody></table></section>` : '';
+  return goals + stats + lead || '<p class="quiet">No stats for this game yet.</p>';
+}
+
+// ---------- my teams ----------
+
+export function teamsPage(teams, ctx, unknown) {
+  const q = ctx.teamQuery.trim().toLowerCase();
+  const groups = teams.map(({ league, name, list }) => {
+    const hits = list.filter((t) => !q || t.name.toLowerCase().includes(q));
+    if (!hits.length) return '';
+    return `<section class="grp"><h3>${esc(name)}</h3><ul class="picks">${hits.map((t) => {
+      const key = `${league}:${t.id}`;
+      const lc = !!ctx.local.teams[key], fv = !!ctx.favs[key];
+      return `<li data-key="${key}">${logo(t, 26)}<span>${esc(t.name)}</span>
+        <button data-toglocal="${key}" aria-pressed="${lc}">${ICONS.pin}<i>Local</i></button>
+        <button data-fav="${key}" aria-pressed="${fv}">${ICONS.star}<i>Favorite</i></button></li>`;
+    }).join('')}</ul></section>`;
+  }).join('');
+  const others = Object.entries(ctx.favs).filter(([k]) => !teams.some((t) => k.startsWith(t.league + ':')));
+  const theme = localStorage.getItem('theme') || 'auto';
+  return `<h1 class="ph">My teams</h1>
+    <p class="lead"><b>Local</b> teams are the ones whose area you live in. Their games stream in different places near home, so this decides what “Works for you” shows. <b>Favorite</b> teams go to the top of Home. Both stay on this device.</p>
+    <input class="find" type="search" id="teamFind" placeholder="Find a team" aria-label="Find a team" value="${esc(ctx.teamQuery)}">
+    ${others.length && !q ? `<section class="grp"><h3>Other favorites</h3><ul class="picks">${others.map(([k, t]) => `<li data-key="${esc(k)}">${logo(t, 26)}<span>${esc(t.name)}</span><button data-fav="${esc(k)}" aria-pressed="true">${ICONS.star}<i>Favorite</i></button></li>`).join('')}</ul></section>` : ''}
+    ${groups || '<p class="quiet">No team by that name. College teams and soccer clubs can be starred from any of their games.</p>'}
+    <section class="grp"><h3>Appearance</h3><div class="seg">${['auto', 'light', 'dark'].map((t) => `<button data-theme-set="${t}" aria-pressed="${t === theme}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div></section>
+    ${unknown.length ? `<section class="grp"><h3>Channels to add</h3><p class="quiet">The feed used these names and the app doesn’t know them yet: ${esc(unknown.join(', '))}.</p></section>` : ''}`;
+}
+
+export { LEAGUES };

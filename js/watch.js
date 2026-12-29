@@ -1,0 +1,169 @@
+// Turns a game's raw listings into "where to watch" options, and works out
+// which ones are right for this viewer from the teams they said are local.
+
+import { SERVICES, CHANNELS, TEAM_LOCAL, TEAM_PAGES, EXCLUSIVE, USUAL, USUAL_SOCCER } from './channels.js';
+
+// Channel names the feed used that channels.js does not know yet.
+export const unknownNames = new Set(JSON.parse(localStorage.getItem('unknownChannels') || '[]'));
+
+function logUnknown(name, league) {
+  const entry = `${name} (${league})`;
+  if (unknownNames.has(entry)) return;
+  unknownNames.add(entry);
+  console.warn('Channel not in channels.js:', entry);
+  localStorage.setItem('unknownChannels', JSON.stringify([...unknownNames].slice(-100)));
+}
+
+// Call letters such as KSBI or WRAL-TV mean a local broadcast station.
+const isStation = (name) => /^[KW][A-Z]{2,3}(-TV)?(\b.*)?$/.test(name);
+
+function channelFor(name, league) {
+  const known = CHANNELS[name];
+  if (known) return { ...known, ...known.byLeague?.[league] };
+  if (isStation(name)) return { name, local: true, antenna: true, streams: [], checked: 'feed' };
+  logUnknown(name, league);
+  return { name, streams: [], checked: 'unknown' };
+}
+
+const areaName = (side) => (side.place && side.place !== side.short ? side.place : side.name) + ' area';
+
+// Weekday and hour in New York, which is what TV windows are set by.
+const easternSlot = (game) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', hourCycle: 'h23' })
+  .formatToParts(new Date(game.start)).filter((p) => p.type !== 'literal').map((p) => p.value);
+
+// NFL games on CBS and FOX on Sunday afternoons are split up by region.
+function isRegionalNfl(game, name) {
+  if (game.league !== 'nfl' || game.seasonType !== 2 || !['CBS', 'Fox'].includes(name)) return false;
+  const [day, hour] = easternSlot(game);
+  return day === 'Sun' && +hour >= 12 && +hour < 19;
+}
+
+// NBC splits its Tuesday NBA games by time zone, and Peacock has them all.
+// From nba.com's Coast 2 Coast Tuesday page, checked 2026-12-29.
+const isTuesdayNba = (game, name) => game.league === 'nba' && name === 'NBC' && easternSlot(game)[0] === 'Tue';
+
+// Every way to get one channel: apps, live-TV services, antenna, its own site.
+function waysFor(ch, game, side) {
+  const ways = [];
+  const teamPage = side && (TEAM_PAGES[game.league]?.[side.abbr] || TEAM_PAGES[game.league]?.default);
+  for (const s of ch.streams || []) {
+    const svc = SERVICES[s.service];
+    ways.push({ name: svc.name, kind: 'Streaming', plan: s.plan, url: svc.url, color: svc.color, mark: svc.mark });
+  }
+  if (ch.app && teamPage) ways.push({ name: ch.app, kind: 'Streaming', plan: ch.name + ' subscription', url: teamPage });
+  if (ch.siteName) ways.push({ name: ch.siteName, kind: 'Streaming', plan: 'See the site for plans', url: ch.site });
+  for (const [service, plan] of Object.entries(ch.live || {})) {
+    const svc = SERVICES[service];
+    ways.push({ name: svc.name, kind: 'Live TV', plan, url: svc.url, color: svc.color, mark: svc.mark });
+  }
+  if (ch.antenna) ways.push({ name: 'Antenna', kind: 'Free over the air', plan: 'Your local ' + ch.name + ' station' });
+  if (ch.cable) ways.push({ name: 'Cable or satellite', mark: 'Cable', kind: 'TV', plan: 'If your provider carries ' + ch.name });
+  // A channel with nothing to open still gets an official page to check.
+  if (!ways.some((w) => w.url)) {
+    const url = ch.site || teamPage;
+    if (url) ways.push({ name: ch.site ? ch.name : (side.short + ' watch page'), mark: 'Website', kind: 'Official site', plan: 'Shows how to get this channel', url });
+  }
+  return ways;
+}
+
+function makeOption(name, market, game, local, usual) {
+  const ch = channelFor(name, game.league);
+  const side = market === 'home' || market === 'away' ? game.sides.find((s) => s.homeAway === market) : null;
+  const isLocalTo = (s) => !!local.teams[s?.key];
+  const playsHere = game.sides.some(isLocalTo);
+
+  let area = 'us';
+  if (ch.area === 'outside') area = 'outside';
+  else if (side && ch.area !== 'us') area = 'local';
+  else if (isRegionalNfl(game, name)) area = 'region';
+  else if (isTuesdayNba(game, name)) area = 'zone';
+
+  const opt = {
+    channel: ch.name, tag: ch.tag || ch.name, feedName: name, area, side: side?.homeAway, usual: !!usual, checked: ch.checked,
+    note: ch.note || '', ways: waysFor(ch, game, side),
+  };
+  if (area === 'us') {
+    opt.who = 'Anyone in the US';
+    opt.works = true;
+  } else if (area === 'local') {
+    opt.who = areaName(side);
+    opt.works = local.set ? isLocalTo(side) : null;
+  } else if (area === 'outside') {
+    opt.who = 'Outside both teams’ areas';
+    opt.works = local.set ? !playsHere : null;
+    if (local.set && playsHere) opt.note = 'Blacked out where you live, because your local broadcaster has this game.';
+  } else if (area === 'zone') {
+    const east = +easternSlot(game)[1] < 22;
+    const hoursBehindUtc = new Date(game.start).getTimezoneOffset() / 60;
+    opt.who = (east ? 'Eastern and Central' : 'Mountain and Pacific') + ' time zones';
+    opt.works = east ? hoursBehindUtc <= 6 : hoursBehindUtc > 6;
+    opt.ways = opt.ways.filter((w) => w.name !== 'Peacock');
+    opt.note = 'NBC stations split Tuesday games by time zone. Peacock has this one everywhere.';
+  } else {
+    opt.who = 'Some areas only';
+    opt.works = local.set && playsHere ? true : null;
+    opt.maybe = !opt.works;
+    opt.note = playsHere
+      ? 'Your local team is playing, so your ' + ch.name + ' station should have it.'
+      : ch.name + ' shows different Sunday games in different cities. Check your local station’s schedule.';
+  }
+  return opt;
+}
+
+// Returns { options, source, sometimes }. source: 'feed', 'usual' or 'none'.
+// sometimes: services that show part of this competition, when nothing is listed.
+export function whereToWatch(game, local) {
+  const listings = [...game.listings];
+  if (listings.some((l) => isTuesdayNba(game, l.name)) && !listings.some((l) => l.name === 'Peacock')) listings.push({ name: 'Peacock', market: 'national' });
+  const options = listings.map((l) => makeOption(l.name, l.market, game, local));
+  let source = 'feed';
+  let sometimes = [];
+
+  if (options.some((o) => o.area === 'region')) {
+    const svc = SERVICES.sundayticket;
+    options.push({
+      channel: 'NFL Sunday Ticket', tag: 'Sunday Ticket', feedName: 'Sunday Ticket', area: 'outside', who: 'Where your local station isn’t showing it', note: '', checked: 'official',
+      works: null, maybe: true, ways: [{ name: svc.name, kind: 'Streaming', plan: 'NFL Sunday Ticket subscription', url: svc.url, color: svc.color, mark: svc.mark }],
+    });
+  }
+
+  // The feed sometimes skips a team's own channel. Fill it in, clearly labeled.
+  const exclusive = game.listings.some((l) => l.market === 'national' && EXCLUSIVE[game.league]?.includes(l.name));
+  if (!exclusive && TEAM_LOCAL[game.league]) {
+    for (const side of game.sides) {
+      if (options.some((o) => o.side === side.homeAway)) continue;
+      for (const name of TEAM_LOCAL[game.league][side.abbr] || []) options.push(makeOption(name, side.homeAway, game, local, true));
+    }
+  }
+
+  if (!game.listings.length) {
+    const usual = game.sport === 'soccer' ? USUAL_SOCCER[game.leagueName] : USUAL[game.league];
+    if (usual?.some) sometimes = usual.channels.map((name) => CHANNELS[name].name);
+    else for (const name of usual?.channels || []) {
+      if (!options.some((o) => o.feedName === name)) options.push({ ...makeOption(name, 'national', game, local, true), checked: usual.checked });
+    }
+    source = options.length ? 'usual' : 'none';
+  }
+
+  // Best first: works for you, then may work, then national, local, packages.
+  const rank = (o) => (o.works ? 0 : o.maybe ? 10 : 20) + { us: 0, region: 1, zone: 1, local: 2, outside: 3 }[o.area] + (o.usual ? 5 : 0);
+  options.sort((a, b) => rank(a) - rank(b));
+  return { options, source, sometimes, hasLocal: options.some((o) => o.area === 'local' || o.area === 'outside') };
+}
+
+// The short "on ESPN" tag for a score row.
+export function shortTag(game, local) {
+  const { options, source } = whereToWatch(game, local);
+  if (source === 'none') return { text: '', more: 0 };
+  // If they have local teams set, only name channels they can actually use.
+  const usable = options.filter((o) => (local.set || o.works === false ? o.works || o.maybe : true));
+  const list = usable.length ? usable : options;
+  // It depends on where you live and we don't know yet, so say both.
+  if (!local.set && list.some((o) => o.area === 'outside') && !list.some((o) => o.works)) {
+    const near = [...new Set(list.filter((o) => o.area === 'local').map((o) => o.tag))];
+    const far = list.find((o) => o.area === 'outside').tag;
+    if (near.length) return { text: `on ${near.length === 1 && near[0].length < 17 ? near[0] : 'local TV'} or ${far}`, more: 0 };
+  }
+  const names = [...new Set(list.map((o) => o.tag))];
+  return { text: (source === 'usual' || list[0].usual ? 'usually ' : 'on ') + names[0], more: names.length - 1 };
+}

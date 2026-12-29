@@ -1,0 +1,357 @@
+// Routing, state, refresh timing and clicks. Feed calls are in feed.js,
+// streaming facts in channels.js, HTML in ui.js.
+
+import { TABS, loadDay, loadDetails, findNextDay, today, addDays } from './feed.js';
+import { SOCCER_ORDER } from './channels.js';
+import { unknownNames } from './watch.js';
+import { TEAMS } from './teams.js';
+import * as ui from './ui.js';
+
+const $ = (id) => document.getElementById(id);
+const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
+const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage full or off: the app still works */ } };
+
+const ctx = {
+  local: read('local', { set: false, teams: {} }), // set: true once they've answered, even with no teams
+  favs: read('favs', {}),
+  expanded: new Set(),
+  teamQuery: '',
+  top: topGames,
+};
+let route = parseRoute();
+
+// ---------- routes: #/  #/nba  #/nba/20270102  #/game/nba/ID/DAY  #/teams ----------
+
+function parseRoute() {
+  const [a, b, c, d] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  if (a === 'game' && b && c) return { page: 'game', league: b, id: c, day: d || today() };
+  if (a === 'teams') return { page: 'teams' };
+  const tab = TABS.find((t) => t.id === a) || TABS[0];
+  return { page: 'tab', tab, day: /^\d{8}$/.test(b) ? b : today() };
+}
+
+// ---------- scores in memory ----------
+
+const store = new Map(); // "nba|20261229" -> { games, next, at, triedAt, error, fails, loading }
+const nextDays = new Map(); // "nfl|20261229" -> day, null (none found) or 'loading'
+const details = new Map(); // game id -> { data, at, loading }
+
+function slot(league, day) {
+  const key = league + '|' + day;
+  if (!store.has(key)) {
+    // Start from the last scores seen on this device, so there is something to
+    // show straight away and if the feed is down.
+    const saved = read('last:' + key, null);
+    store.set(key, saved ? { games: saved.games, next: saved.next, at: saved.at } : {});
+  }
+  return store.get(key);
+}
+
+async function refresh(league, day) {
+  const s = slot(league, day);
+  if (s.loading) return;
+  s.loading = true;
+  try {
+    const { games, next } = await loadDay(league, day);
+    Object.assign(s, { games, next, at: Date.now(), error: false, fails: 0 });
+    write('last:' + league + '|' + day, { games, next, at: s.at });
+  } catch (err) {
+    console.warn('Could not load', league, day, err.message);
+    s.error = true;
+    s.fails = (s.fails || 0) + 1;
+  }
+  s.triedAt = Date.now();
+  s.loading = false;
+  queueRender();
+}
+
+const FAST = 25e3, STRIP = 60e3, SLOW = 5 * 60e3;
+
+// Live now, or due to start about now.
+const isHot = (g) => g.state === 'in' || (g.state === 'pre' && Date.parse(g.start) - Date.now() < 5 * 60e3 && Date.now() - Date.parse(g.start) < 3 * 3600e3);
+
+function isDue(s, fast = FAST) {
+  if (!s.triedAt) return true;
+  const age = Date.now() - s.triedAt;
+  if (s.error) return age > Math.min(FAST * s.fails, SLOW);
+  return age > (s.games?.some(isHot) ? fast : SLOW);
+}
+
+// The league-days the current screen shows. Nothing else is loaded.
+function onScreen() {
+  if (route.page === 'game') return [[route.league, route.day]];
+  if (route.page !== 'tab') return [];
+  const list = route.tab.leagues.map((l) => [l, route.day]);
+  for (const l of route.tab.leagues) {
+    const next = nextDays.get(l + '|' + route.day);
+    if (route.tab.id !== 'home' && next && next !== 'loading') list.push([l, next]);
+  }
+  return list;
+}
+
+function tick() {
+  if (document.hidden) return;
+  const main = onScreen();
+  for (const [league, day] of main) if (isDue(slot(league, day))) refresh(league, day);
+  // Live games in the strip keep moving too, a little slower.
+  if ($('strip').offsetHeight) {
+    for (const [key, s] of store) {
+      const [league, day] = key.split('|');
+      if (day === today() && s.games?.some(isHot) && isDue(s, STRIP)) refresh(league, day);
+    }
+  }
+  if (route.page === 'game') tickDetails();
+}
+
+async function lookAhead(league, day, hint) {
+  const key = league + '|' + day;
+  if (nextDays.has(key)) return;
+  nextDays.set(key, 'loading');
+  try {
+    nextDays.set(key, await findNextDay(league, day, hint));
+  } catch {
+    nextDays.delete(key);
+    return;
+  }
+  tick();
+  queueRender();
+}
+
+function currentGame() {
+  return slot(route.league, route.day).games?.find((g) => g.id === route.id);
+}
+
+async function tickDetails() {
+  const g = currentGame();
+  if (!g) return;
+  const d = details.get(g.id) || {};
+  const age = Date.now() - (d.at || 0);
+  if (d.loading || age < (g.state === 'in' ? FAST : SLOW)) return;
+  details.set(g.id, { ...d, loading: true });
+  let data = d.data;
+  try { data = await loadDetails(g); } catch { data ??= null; }
+  details.set(g.id, { data, at: Date.now() });
+  queueRender();
+}
+
+// ---------- order and grouping ----------
+
+const soccerRank = (name) => { const i = SOCCER_ORDER.indexOf(name); return i < 0 ? 99 : i; };
+const isFav = (g) => g.sides.some((s) => ctx.favs[s.key]);
+const bestRank = (g) => Math.min(...g.sides.map((s) => s.rank || 99), 99);
+
+// The most-wanted few from a long list: favorites, ranked teams, big
+// competitions, then games on national TV.
+function topGames(games, n) {
+  const weight = (g) => (isFav(g) ? 0 : 1000) + (g.sport === 'soccer' ? soccerRank(g.leagueName) * 5 : bestRank(g)) + (g.listings.some((l) => l.market === 'national' && l.type === 'TV') ? 0 : 20);
+  const keep = new Set([...games].sort((a, b) => weight(a) - weight(b)).slice(0, n));
+  return games.filter((g) => keep.has(g));
+}
+
+const byStart = (a, b) => a.start.localeCompare(b.start) || bestRank(a) - bestRank(b);
+
+function groupsOf(games, home) {
+  const map = new Map();
+  for (const g of games) {
+    const name = g.sport === 'soccer' && !home ? g.leagueName : LEAGUE_NAMES[g.league] || g.leagueName;
+    if (!map.has(name)) map.set(name, []);
+    map.get(name).push(g);
+  }
+  const oneLeague = !home && route.tab.leagues.length === 1 && games[0]?.sport !== 'soccer';
+  const groups = [...map].map(([name, list]) => ({ name: oneLeague ? '' : name, games: list.sort(byStart), cap: home ? 6 : 0 }));
+  if (!home && games[0]?.sport === 'soccer') groups.sort((a, b) => soccerRank(a.name) - soccerRank(b.name));
+  return groups;
+}
+const LEAGUE_NAMES = { soccer: 'Soccer' };
+
+// ---------- drawing ----------
+
+let queued = false;
+function queueRender() {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => { queued = false; render(); });
+}
+
+function render() {
+  const onGame = route.page === 'game';
+  document.body.dataset.page = route.page;
+  patch($('tools'), `<a href="#/teams"${route.page === 'teams' ? ' aria-current="page"' : ''}>${ui.ICONS.star}<span>My teams</span></a>`);
+  patch($('tabs'), ui.tabs(route.page === 'tab' ? route.tab.id : ''));
+
+  const inMemory = [...store].filter(([k, s]) => k.endsWith('|' + today()) && s.games && Date.now() - s.at < SLOW * 2).flatMap(([, s]) => s.games);
+  const order = { in: 0, pre: 1, post: 2, off: 3 };
+  const stripGames = topGames(inMemory.filter((g) => g.kind === 'match' && g.state !== 'off'), 40)
+    .sort((a, b) => isFav(b) - isFav(a) || order[a.state] - order[b.state] || byStart(a, b));
+  patch($('strip'), ui.strip(stripGames));
+
+  let html;
+  if (onGame) html = drawGame();
+  else if (route.page === 'teams') html = ui.teamsPage(TEAMS, ctx, [...unknownNames]);
+  else html = drawTab();
+  patch($('main'), html);
+}
+
+function drawTab() {
+  const { tab, day } = route;
+  const home = tab.id === 'home';
+  const slots = tab.leagues.map((l) => slot(l, day));
+  const seen = new Set();
+  const games = slots.flatMap((s) => s.games || []).filter((g) => !seen.has(g.id) && seen.add(g.id));
+  let html = ui.dayPicker(tab.id, day) + feedNotice(slots);
+
+  const mine = home ? games.filter(isFav) : [];
+  if (mine.length) html += ui.sections(mine, (list) => [{ name: '', games: list.sort(byStart) }], ctx, 'fav').replace(/^/, '<div class="mine"><h2 class="mt">My teams</h2>') + '</div>';
+  const rest = home ? games.filter((g) => !isFav(g)) : games;
+  html += ui.sections(rest, (list) => groupsOf(list, home), ctx, tab.id + day);
+
+  const waiting = slots.some((s) => !s.games && !s.error);
+  if (!games.length && waiting) return html + ui.loading();
+  if (!games.length && !slots.every((s) => s.error && !s.games)) html += home ? `<p class="empty">Nothing on ${ui.dayName(day).toLowerCase()}. Try another day.</p>` : drawNext(tab, day);
+  return html;
+}
+
+// An empty tab says when the next event is, and shows it.
+function drawNext(tab, day) {
+  const word = day === today() ? 'today' : 'on ' + ui.dayName(day).replace(/^(Yesterday|Tomorrow)$/, (m) => m.toLowerCase());
+  const lead = `<p class="empty">No ${ui.esc(tab.name)} ${word}.`;
+  tab.leagues.forEach((l) => lookAhead(l, day, slot(l, day).next));
+  const found = tab.leagues.map((l) => [l, nextDays.get(l + '|' + day)]);
+  if (found.some(([, d]) => d === 'loading' || d === undefined)) return lead + ' Looking for the next one…</p>';
+  const next = found.map(([, d]) => d).filter(Boolean).sort()[0];
+  if (!next) return lead + ' No upcoming events are listed yet.</p>';
+  const games = found.filter(([, d]) => d === next).flatMap(([l]) => slot(l, next).games || []);
+  return lead + ` The next is <a href="#/${tab.id}/${next}">${ui.esc(ui.dayName(next))}</a>.</p>` + ui.sections(games, (list) => groupsOf(list, false), ctx, tab.id + next);
+}
+
+// One line that says how old the scores are, when the feed can't be reached.
+function feedNotice(slots) {
+  const bad = slots.filter((s) => s.error);
+  if (!bad.length) return '';
+  const some = bad.length < slots.length ? 'Some scores' : 'Scores';
+  const old = Math.min(...bad.map((s) => s.at || Infinity));
+  return `<p class="notice" role="status"><b>Can’t reach the score feed.</b> ${old < Infinity ? `${some} below are from ${new Date(old).toDateString() === new Date().toDateString() ? '' : new Date(old).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', '}${ui.time(old)}.` : `${some} can’t be shown yet.`} Trying again on its own.</p>`;
+}
+
+function drawGame() {
+  const s = slot(route.league, route.day);
+  const g = currentGame();
+  if (!g) {
+    if (!s.games && !s.error) return ui.loading();
+    return feedNotice([s]) + '<p class="empty">This game isn’t in the feed any more. <a href="#/">See today’s games</a>.</p>';
+  }
+  const d = details.get(g.id);
+  // The game page's own listing can name channels the scoreboard left out.
+  const extra = (d?.data?.listings || []).filter((l) => !g.listings.some((x) => x.name === l.name));
+  return feedNotice([s]) + ui.gamePage(extra.length ? { ...g, listings: [...g.listings, ...extra] } : g, d && 'data' in d ? d.data : undefined, ctx);
+}
+
+// Update only what changed, so scroll, focus and taps survive a refresh.
+function patch(el, html) {
+  if (el._html === html) return;
+  el._html = html;
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  morph(el, t.content);
+}
+
+function morph(from, to) {
+  const want = [...to.childNodes];
+  const keyed = new Map([...from.children].filter((n) => n.dataset?.key).map((n) => [n.dataset.key, n]));
+  want.forEach((w, i) => {
+    let have = from.childNodes[i];
+    const match = w.dataset?.key && keyed.get(w.dataset.key);
+    if (match && match !== have) { from.insertBefore(match, have || null); have = match; }
+    if (!have) return from.append(w);
+    if (have.nodeType !== w.nodeType || have.nodeName !== w.nodeName || (have.dataset?.key || '') !== (w.dataset?.key || '')) return from.insertBefore(w, have);
+    if (have.nodeType !== 1) { if (have.nodeValue !== w.nodeValue) have.nodeValue = w.nodeValue; return; }
+    for (const { name } of [...have.attributes]) if (!w.hasAttribute(name)) have.removeAttribute(name);
+    for (const { name, value } of [...w.attributes]) if (have.getAttribute(name) !== value) have.setAttribute(name, value);
+    morph(have, w);
+  });
+  while (from.childNodes.length > want.length) from.lastChild.remove();
+}
+
+// ---------- clicks ----------
+
+const allTeams = new Map(TEAMS.flatMap(({ league, list }) => list.map((t) => [`${league}:${t.id}`, t])));
+
+function teamInfo(key) {
+  if (allTeams.has(key)) return allTeams.get(key);
+  const s = [...store.values()].flatMap((x) => x.games || []).flatMap((g) => g.sides || []).find((x) => x.key === key);
+  return s && { name: s.name, short: s.short, abbr: s.abbr, logo: s.logo, logoDark: s.logoDark };
+}
+
+function toggle(map, key) {
+  if (map[key]) delete map[key];
+  else map[key] = teamInfo(key);
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const d = b.dataset;
+  if ('fav' in d) { toggle(ctx.favs, d.fav); write('favs', ctx.favs); }
+  else if ('toglocal' in d) { toggle(ctx.local.teams, d.toglocal); ctx.local.set = true; write('local', ctx.local); }
+  else if ('local' in d) { if (d.local) ctx.local.teams[d.local] = teamInfo(d.local); ctx.local.set = true; write('local', ctx.local); }
+  else if ('expand' in d) ctx.expanded.add(d.expand);
+  else if ('back' in d) { if (history.length > 1) history.back(); else location.hash = '#/'; return; }
+  else if ('themeSet' in d) {
+    if (d.themeSet === 'auto') localStorage.removeItem('theme'); else localStorage.setItem('theme', d.themeSet);
+    applyTheme();
+  } else return;
+  render();
+});
+
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'teamFind') return;
+  ctx.teamQuery = e.target.value;
+  render();
+});
+
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const t = localStorage.getItem('theme');
+  document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : systemDark.matches ? 'dark' : 'light';
+}
+systemDark.addEventListener('change', () => { applyTheme(); render(); });
+
+// ---------- start ----------
+
+// Bring the chosen tab and day into view in their sideways-scrolling bars.
+function showCurrent() {
+  for (const el of document.querySelectorAll('.tabs [aria-current], .days [aria-current]')) {
+    el.parentNode.scrollLeft = el.offsetLeft - (el.parentNode.clientWidth - el.offsetWidth) / 2;
+  }
+}
+
+const scrolls = new Map();
+let lastHash = location.hash;
+addEventListener('hashchange', () => {
+  scrolls.set(lastHash, scrollY);
+  lastHash = location.hash;
+  route = parseRoute();
+  render();
+  scrollTo(0, scrolls.get(lastHash) && route.page === 'tab' ? scrolls.get(lastHash) : 0);
+  showCurrent();
+  tick();
+});
+document.addEventListener('visibilitychange', tick);
+addEventListener('online', () => { for (const s of store.values()) if (s.error) s.triedAt = 0; tick(); });
+setInterval(tick, 5000);
+
+// Scores from before yesterday are no use offline.
+for (const k of Object.keys(localStorage)) if (k.startsWith('last:') && k.split('|')[1] < addDays(today(), -1)) localStorage.removeItem(k);
+
+fetch('manifest.webmanifest').then((r) => r.json()).then(({ name, short_name: short }) => {
+  $('brandName').textContent = name;
+  document.title = name;
+  const m = document.createElement('meta');
+  m.name = 'apple-mobile-web-app-title';
+  m.content = short;
+  document.head.append(m);
+}).catch(() => {});
+
+render();
+showCurrent();
+tick();
