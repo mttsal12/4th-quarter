@@ -446,7 +446,7 @@ async function loadCricket(leagueKey, day) {
 
 // PandaScore needs a private key, so a GitHub Action fetches it every 15 minutes
 // (.github/workflows/esports.yml) and leaves this small file on the "data" branch.
-const ESPORTS_FILE = 'https://raw.githubusercontent.com/mttsal12/wheres-it-on/data/esports.json';
+const ESPORTS_FILE = 'https://raw.githubusercontent.com/mttsal12/4th-quarter/data/esports.json';
 
 let esports = { at: 0 };
 async function esportsMatches() {

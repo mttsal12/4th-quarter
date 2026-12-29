@@ -2,7 +2,7 @@
   "name": "Where's It On",
   "short_name": "Where's It On",
   "description": "Live scores, and every official place to watch each game.",
-  "id": "/wheres-it-on/",
+  "id": "/4th-quarter/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
