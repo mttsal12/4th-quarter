@@ -146,6 +146,12 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 12px 40px; outline: none; }
 .days a { flex: 1 0 68px; min-height: 50px; display: grid; place-content: center; text-align: center; font: 550 14px/1.15 var(--name); }
 .days b { font: italic 800 18px/1.15 var(--name); color: var(--ink); }
 .days [aria-current] b { color: inherit; }
+/* A finger can swipe these rows but a mouse can't, so with a mouse everything shows at once. */
+@media (hover: hover) and (pointer: fine) {
+  .tabs, .days { flex-wrap: wrap; }
+  .days a { flex-grow: 0; }
+}
+@media (hover: hover) and (pointer: fine) and (max-width: 899px) { .tabs { position: static; } } /* too many rows to pin */
 
 /* ---------- signs: the headings ---------- */
 
@@ -555,6 +561,7 @@ table { border-collapse: collapse; width: 100%; }
 [data-fx='full'] .strip:is(:hover, :focus-within, [data-still]) .belt { animation-play-state: paused; }
 @keyframes crawl { to { transform: translateX(-50%); } }
 [data-fx='calm'] .strip { overflow-x: auto; scrollbar-width: none; }
+@media (hover: hover) and (pointer: fine) { [data-fx='calm'] .strip { scrollbar-width: thin; } }
 [data-fx='calm'] .key { position: sticky; left: 0; padding-left: 14px; }
 [data-fx='calm'] :is(.key svg, .copy) { display: none; }
 
